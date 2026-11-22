@@ -149,11 +149,25 @@ export function findRemoval(grid: FallingGrid, start: Position): Position[] {
   const { row, col } = start;
   const tile = grid[row]?.[col];
   if (tile === ROW_CLEAR_ITEM || tile === COLUMN_CLEAR_ITEM || tile === BOMB_ITEM) {
-    return grid.flatMap((cells, r) => cells.flatMap((value, c) => {
-      const inArea = tile === ROW_CLEAR_ITEM ? r === row : tile === COLUMN_CLEAR_ITEM ? c === col :
-        Math.abs(r - row) <= 1 && Math.abs(c - col) <= 1;
-      return inArea && value >= 0 ? [{ row: r, col: c }] : [];
-    }));
+    const occupied = grid.flatMap((cells, row) => cells.flatMap((value, col) =>
+      value >= 0 ? [{ row, col }] : []
+    ));
+    const removed = new Set<Position>();
+    const blasts = [{ center: start, tile, radius: 1 }];
+    for (const { center, tile, radius } of blasts) {
+      for (const pos of occupied) {
+        const rowsAway = Math.abs(pos.row - center.row);
+        const colsAway = Math.abs(pos.col - center.col);
+        const inArea = tile === ROW_CLEAR_ITEM ? rowsAway === 0 : tile === COLUMN_CLEAR_ITEM ? colsAway === 0 :
+          Math.max(rowsAway, colsAway) <= radius;
+        if (!inArea || removed.has(pos)) continue;
+        removed.add(pos);
+        if (grid[pos.row][pos.col] === BOMB_ITEM && (pos.row !== row || pos.col !== col)) {
+          blasts.push({ center: pos, tile: BOMB_ITEM, radius: 2 });
+        }
+      }
+    }
+    return occupied.filter(pos => removed.has(pos));
   }
   const group = findGroup(grid, start);
   return group.length >= 2 ? group : [];

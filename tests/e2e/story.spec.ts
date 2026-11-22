@@ -3,6 +3,7 @@ import { beginStoryLevel, openStoryMap } from './menu';
 
 const STORY_ITEM = 6;
 const ROW_CLEAR_ITEM = 7;
+const BOMB_ITEM = 9;
 const scene = "(window.__GAME__?.scene.getScene('FallingScene'))";
 
 test('Story retries after defeat and requires both the tile goal and a buff when configured', { tag: '@story' }, async ({ page }) => {
@@ -495,3 +496,42 @@ test('a settled tile flips into lightning during a drop and clears its whole row
   expect(await page.evaluate(`${scene}.board[6].filter(Boolean).map(tile => tile.sprite.x)`)).toEqual([3 * 64 + 32, 4 * 64 + 32]);
   expect(await page.evaluate(`${scene}.state.delivered`)).toBe(0);
 });
+
+for (const [name, trigger] of [['lightning', ROW_CLEAR_ITEM], ['bomb', BOMB_ITEM]] as const) {
+  test(`a tapped ${name} and chained bombs clear together before tiles fall`, { tag: '@story' }, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    await openStoryMap(page, /^No-lives test campaign/);
+    await page.getByRole('button', { name: 'Level 1', exact: true }).click();
+    await beginStoryLevel(page, 1);
+    await page.waitForFunction(`${scene}?.state`);
+    const point = await page.evaluate(`(() => {
+      const scene = ${scene};
+      scene.state.grid.forEach(row => row.fill(-1));
+      scene.state.grid[6][2] = ${trigger};
+      scene.state.grid[6][3] = ${BOMB_ITEM};
+      scene.state.grid[4][5] = ${BOMB_ITEM};
+      scene.state.grid[2][7] = 0;
+      scene.state.grid[4][0] = 1;
+      scene.renderBoard();
+
+      const sprites = [[6, 2], [6, 3], [4, 5], [2, 7]].map(([row, col]) => scene.board[row][col].sprite);
+      const survivor = scene.board[4][0].sprite;
+      const startY = survivor.y;
+      const checks = { fadingTogether: false, fellTooSoon: false };
+      window.bombChainChecks = checks;
+      scene.events.on('postupdate', () => {
+        const alpha = sprites[0].alpha;
+        if (alpha < 1 && sprites.every(sprite => sprite.active && sprite.alpha === alpha)) checks.fadingTogether = true;
+        if (survivor.y > startY && sprites.some(sprite => sprite.active)) checks.fellTooSoon = true;
+      });
+      const [source] = sprites;
+      const board = scene.boardContainer;
+      return { x: board.x + source.x * board.scaleX, y: board.y + source.y * board.scaleY };
+    })()`);
+    await page.mouse.click(point.x, point.y);
+    await page.waitForFunction(`${scene}.state.score > 0 && !${scene}.isProcessing`);
+    expect(await page.evaluate('window.bombChainChecks')).toEqual({ fadingTogether: true, fellTooSoon: false });
+    expect(await page.evaluate(`${scene}.state.grid.flat().filter(tile => tile >= 0)`)).toEqual([1]);
+  });
+}

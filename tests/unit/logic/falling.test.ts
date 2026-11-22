@@ -171,6 +171,25 @@ describe('Falling rows', () => {
     ]);
   });
 
+  it('keeps the tapped bomb at radius one and resolves chained bombs once on the original grid', () => {
+    const state = empty();
+    state.grid[4][0] = 0;
+    state.grid[4][2] = BOMB_ITEM;
+    state.grid[4][3] = BOMB_ITEM;
+    state.grid[4][5] = BOMB_ITEM;
+    state.grid[2][7] = ROW_CLEAR_ITEM;
+    state.grid[1][0] = 1;
+    const hit = [
+      { row: 2, col: 7 },
+      ...[2, 3, 5].map(col => ({ row: 4, col }))
+    ];
+    expect(findRemoval(state.grid, { row: 4, col: 2 })).toEqual(hit);
+    const result = clearAt(state, { row: 4, col: 2 });
+    expect(result.removed).toEqual(hit);
+    expect(result.state.score).toBe(600);
+    expect(count(result.state)).toBe(2);
+  });
+
   it('removes cups and other lightning in the cleared row and delivers cups that fall from above', () => {
     const state = empty();
     state.grid[6][3] = STORY_ITEM;

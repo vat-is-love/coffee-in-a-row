@@ -66,7 +66,8 @@ export function storyTitle(mode: StoryMode, language: 'en' | 'ru'): string {
 }
 
 export function isStoryMode(mode: unknown): mode is StoryMode {
-  return mode === 'bonus-story' ? bonusStory !== undefined : typeof mode === 'string' && Object.hasOwn(stories, mode);
+  return mode === 'bonus-story' ? bonusStory !== undefined :
+    typeof mode === 'string' && Object.prototype.hasOwnProperty.call(stories, mode);
 }
 
 export function loadStory({ levels, messages, thirdStar, withoutLives = false }: StoryConfig) {

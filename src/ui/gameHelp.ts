@@ -44,7 +44,10 @@ export function showGameHelp(mode: unknown, textures: Textures.TextureManager, r
     const buffs = rules.level.buffs?.types;
     if (buffs?.includes('horizontal')) addRule(t('Tap horizontal lightning to clear its row.'));
     if (buffs?.includes('vertical')) addRule(t('Tap vertical lightning to clear its column.'));
-    if (buffs?.includes('bomb')) addRule(t('Tap a bomb to clear nearby tiles.'));
+    if (buffs?.includes('bomb')) {
+      addRule(t('Tap a bomb to clear the surrounding 3 × 3 area.'));
+      addRule(t('A bomb hit by another power-up clears a 5 × 5 area. All blasts in the chain happen together.'));
+    }
     if (rules.stage && isStoryMode(mode)) {
       content.after(storyLevelDetails(mode, rules.levelIndex, rules.stage, textures, !rules.hasLives, false));
     }
