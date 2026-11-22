@@ -18,10 +18,10 @@ function validateData(key: string, raw: string): void {
       (v.storyWithoutLives !== undefined && typeof v.storyWithoutLives !== 'boolean') ||
       (v.mode !== undefined && v.mode !== 'classic' && v.mode !== 'falling') ||
       (v.campaignPromoCode !== undefined && (typeof v.campaignPromoCode !== 'string' || !promoCodePattern.test(v.campaignPromoCode))) ||
-      (v.bonusStoryCheckpoint !== undefined && !uint(v.bonusStoryCheckpoint)) ||
-      (v.bonusStoryMissingSecondStars !== undefined && !levelIndices(v.bonusStoryMissingSecondStars)) ||
-      (v.bonusStoryThirdStars !== undefined && !levelIndices(v.bonusStoryThirdStars)) ||
-      (v.bonusStoryBlueThirdStars !== undefined && !levelIndices(v.bonusStoryBlueThirdStars)) ||
+      (v.restrictedStoryCheckpoint !== undefined && !uint(v.restrictedStoryCheckpoint)) ||
+      (v.restrictedStoryMissingSecondStars !== undefined && !levelIndices(v.restrictedStoryMissingSecondStars)) ||
+      (v.restrictedStoryThirdStars !== undefined && !levelIndices(v.restrictedStoryThirdStars)) ||
+      (v.restrictedStoryBlueThirdStars !== undefined && !levelIndices(v.restrictedStoryBlueThirdStars)) ||
       (v.storyCheckpoint !== undefined && !uint(v.storyCheckpoint)) ||
       (v.largeStoryCheckpoint !== undefined && !uint(v.largeStoryCheckpoint)) ||
       (v.shadySoulsCheckpoint !== undefined && !uint(v.shadySoulsCheckpoint)) ||

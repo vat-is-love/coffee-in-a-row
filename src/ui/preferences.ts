@@ -6,11 +6,11 @@ export const tileStyles = ['beans', 'food', 'emoji'] as const;
 export type TileStyle = typeof tileStyles[number];
 
 export type Mode = 'classic' | 'falling' | 'zen' | StoryMode;
-const storyCheckpointKeys = { 'story-large': 'largeStoryCheckpoint', 'shady-souls': 'shadySoulsCheckpoint', 'bonus-story': 'bonusStoryCheckpoint' } as const;
-const thirdStarKeys = { 'story-large': 'largeStoryThirdStars', 'shady-souls': 'shadySoulsThirdStars', 'bonus-story': 'bonusStoryThirdStars' } as const;
-const blueThirdStarKeys = { 'story-large': 'largeStoryBlueThirdStars', 'shady-souls': 'shadySoulsBlueThirdStars', 'bonus-story': 'bonusStoryBlueThirdStars' } as const;
+const storyCheckpointKeys = { 'story-large': 'largeStoryCheckpoint', 'shady-souls': 'shadySoulsCheckpoint', 'bonus-story': 'restrictedStoryCheckpoint' } as const;
+const thirdStarKeys = { 'story-large': 'largeStoryThirdStars', 'shady-souls': 'shadySoulsThirdStars', 'bonus-story': 'restrictedStoryThirdStars' } as const;
+const blueThirdStarKeys = { 'story-large': 'largeStoryBlueThirdStars', 'shady-souls': 'shadySoulsBlueThirdStars', 'bonus-story': 'restrictedStoryBlueThirdStars' } as const;
 // Older saves already displayed the second star for every completed level.
-const missingSecondStarKeys = { 'story-large': 'largeStoryMissingSecondStars', 'shady-souls': 'shadySoulsMissingSecondStars', 'bonus-story': 'bonusStoryMissingSecondStars' } as const;
+const missingSecondStarKeys = { 'story-large': 'largeStoryMissingSecondStars', 'shady-souls': 'shadySoulsMissingSecondStars', 'bonus-story': 'restrictedStoryMissingSecondStars' } as const;
 const starKeys = [...Object.values(thirdStarKeys), ...Object.values(blueThirdStarKeys), ...Object.values(missingSecondStarKeys)];
 type StarKey = typeof starKeys[number];
 const pendingStoryStars: Partial<Record<StarKey, number[]>> = {};
@@ -91,11 +91,11 @@ export function saveStoryCheckpoint(
   pendingStoryCheckpoints[storyMode] = Math.max(checkpoint, levelIndex);
   persistPreferences(true);
 }
-export function resetIntroductionProgress(): void {
-  pendingStoryCheckpoints['story-large'] = 0;
-  pendingStoryStars[thirdStarKeys['story-large']] = [];
-  pendingStoryStars[blueThirdStarKeys['story-large']] = [];
-  pendingStoryStars[missingSecondStarKeys['story-large']] = [];
+export function resetStoryProgress(storyMode: StoryMode): void {
+  pendingStoryCheckpoints[storyMode] = 0;
+  pendingStoryStars[thirdStarKeys[storyMode]] = [];
+  pendingStoryStars[blueThirdStarKeys[storyMode]] = [];
+  pendingStoryStars[missingSecondStarKeys[storyMode]] = [];
   persistPreferences(true);
 }
 export function savePreferences(next: { language: Language; vibration: boolean; storyWithoutLives?: boolean; tileStyle?: TileStyle; mode?: Mode }): void {

@@ -2,6 +2,7 @@ import { getThirdStarChallenge } from '@game/levels/story-challenges.mjs';
 import story from '@game/levels/story.json';
 import shadySouls from '@game/levels/shady-souls.json';
 import { createFalling, fallingLevel, type FallingLevel } from '../logic/falling';
+import { goalTarget, validStoryIcon, type StoryGoal, type StoryIcon, type StoryText } from './storyGoal';
 
 const messageKeys = ['title', 'levelComplete', 'victory'] as const;
 export type StoryGrid = readonly (readonly number[])[];
@@ -46,6 +47,11 @@ export type StoryConfig = {
     buffs?: FallingLevel['buffs'];
     thirdStar?: string;
     briefing?: StoryBriefing;
+    goal?: StoryGoal;
+    goalText?: StoryText;
+    progressLabel?: StoryText;
+    icons?: StoryIcon[];
+    deliveryIcon?: StoryIcon;
   }[];
 };
 
@@ -78,13 +84,22 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false }:
       return typeof message !== 'string' || !message.trim();
     })) throw new RangeError(`Missing Story text for ${language}`);
   }
-  const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, delivery, buffs, briefing, thirdStar: stageChallenge }) => {
+  const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge }) => {
     const { rows, cols, filledBottomRows } = board;
-    const target = targetItems ?? targetTiles;
+    const target = goal ? goalTarget(goal, board, tileTypes) : targetItems ?? targetTiles;
     if (target === undefined || !Number.isSafeInteger(target) || target < 1 ||
+        (goal && (delivery || buffs || targetItems !== undefined || targetTiles !== undefined)) ||
         (targetItems !== undefined && (targetTiles !== undefined || !delivery)) ||
         (targetItems === undefined && delivery !== undefined)) {
       throw new RangeError('Invalid Story level target');
+    }
+    if ((icons !== undefined && (!Array.isArray(icons) || icons.length !== tileTypes || !icons.every(validStoryIcon))) ||
+        (deliveryIcon !== undefined && (!delivery || !validStoryIcon(deliveryIcon)))) {
+      throw new RangeError('Invalid Story icons');
+    }
+    for (const text of [goalText, progressLabel]) {
+      if (text !== undefined && (!(typeof text?.en === 'string' && text.en.trim()) ||
+          !(typeof text?.ru === 'string' && text.ru.trim()))) throw new RangeError('Invalid Story goal text');
     }
     if (buffs && !buffs.schedule) throw new RangeError('Missing Story buff schedule');
     const level: FallingLevel = {
@@ -103,7 +118,8 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false }:
       buffs
     };
     createFalling(0, level);
-    return { level, target, briefing, thirdStar: getThirdStarChallenge(stageChallenge ?? thirdStar) };
+    return { level, target, briefing, goal, goalText, progressLabel, icons, deliveryIcon,
+      thirdStar: getThirdStarChallenge(stageChallenge ?? thirdStar) };
   });
   return { stages, messages, withoutLives };
 }

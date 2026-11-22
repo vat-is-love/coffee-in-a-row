@@ -11,8 +11,11 @@ import type { Position } from '../logic/types';
 import { showFallingLeaderboard } from '../../ui/fallingLeaderboard';
 import { showStoryIntro } from '../../ui/storyIntro';
 import { showStoryResult } from '../../ui/storyResult';
+import { createStoryGoal, type StoryIcon } from '../levels/storyGoal';
+import { addStoryIcon } from '../render/storyIcons';
 
 type TileView = Position & { sprite: GameObjects.Image };
+const columnTargetY = -116;
 const previewHoldMs = 150;
 const maxLifeCharge = storyLives * rowsPerLife;
 const powerUps = new Map((Object.keys(BUFF_TILES) as (keyof typeof BUFF_TILES)[])
@@ -60,6 +63,11 @@ export class FallingScene extends Scene {
   private hasLives = false;
   private lifeLost = false;
   private displayedLifeCharge = 0;
+  private goal?: ReturnType<typeof createStoryGoal>;
+  private goalOverlay?: GameObjects.Graphics;
+  private columnTargets = new Map<number, GameObjects.Text>();
+  private storyIconKeys = new Map<number, string>();
+  private colorCounters: { text: GameObjects.Text; reward: GameObjects.Image }[] = [];
 
   get roundRules() {
     return { stage: this.storyStage, levelIndex: this.levelIndex, hasLives: this.hasLives, level: this.level };
@@ -67,7 +75,7 @@ export class FallingScene extends Scene {
 
   private get storyStage() { return this.story?.stages[this.levelIndex]; }
   private get requiresBuff() { return !!this.level.buffs && !this.level.delivery; }
-  private get storyProgress() { return this.level.delivery ? this.state.delivered : this.cleared; }
+  private get storyProgress() { return this.goal?.progress ?? (this.level.delivery ? this.state.delivered : this.cleared); }
   private get storyGoalReached() {
     const stage = this.storyStage;
     return !!stage && this.storyProgress >= stage.target && (!this.requiresBuff || this.buffUsed);
@@ -86,6 +94,8 @@ export class FallingScene extends Scene {
       this.levelIndex = levelIndex;
       this.level = this.storyStage?.level ?? fallingLevel;
       this.state = createFalling(undefined, this.level);
+      const goal = this.storyStage?.goal;
+      this.goal = goal && createStoryGoal(goal, this.level.board.rows, this.level.board.cols, this.state.seed);
       this.failed = false;
     } catch (error) {
       console.error('Unable to load Falling Rows level', error);
@@ -118,6 +128,8 @@ export class FallingScene extends Scene {
     const surface = createBoardSurface(this, this.level.board);
     this.danger = this.add.graphics();
     this.boardContainer.add([surface, this.danger]);
+    this.createStoryIcons();
+    this.createGoalOverlay();
     this.renderBoard();
     const firstRow = this.board.findIndex(row => row.some(Boolean));
     const center = (this.level.board.cols - 1) / 2;
@@ -151,6 +163,8 @@ export class FallingScene extends Scene {
       this.settlingPreview = null;
       this.pendingTile = null;
       this.removingTiles.clear();
+      for (const key of this.storyIconKeys.values()) this.textures.remove(key);
+      this.storyIconKeys.clear();
       this.input.off('pointerup', this.click, this);
       this.input.off('pointermove', this.hover, this);
       this.input.keyboard?.off('keydown', this.keyDown, this);
@@ -197,9 +211,67 @@ export class FallingScene extends Scene {
   }
 
   private makeTile(row: number, col: number, color: number, y = row * 64 + 32): TileView {
-    const sprite = this.add.image(col * 64 + 32, y, `tile-${color}`).setDisplaySize(64, 64);
+    const sprite = this.add.image(col * 64 + 32, y, this.tileTexture(color)).setDisplaySize(64, 64);
     this.boardContainer.add(sprite);
     return { row, col, sprite };
+  }
+
+  private tileTexture(color: number): string {
+    return this.storyIconKeys.get(color) ?? `tile-${color}`;
+  }
+
+  private createStoryIcons(): void {
+    const stage = this.storyStage;
+    const add = (icon: StoryIcon | undefined, index: number) => {
+      if (!icon) return;
+      const key = `stage-icon-${index}`;
+      addStoryIcon(this.textures, key, icon);
+      this.storyIconKeys.set(index, key);
+    };
+    stage?.icons?.forEach(add);
+    add(stage?.deliveryIcon, STORY_ITEM);
+    if (stage?.goal?.kind === 'colors') add(stage.goal.reward, -1);
+  }
+
+  private createGoalOverlay(): void {
+    const config = this.storyStage?.goal;
+    this.goalOverlay = undefined;
+    this.columnTargets.clear();
+    if (config?.kind !== 'columns' && config?.kind !== 'uncover') return;
+    this.goalOverlay = this.add.graphics();
+    this.boardContainer.add(this.goalOverlay);
+    if (config.kind === 'columns') {
+      for (const col of config.columns) {
+        const target = this.add.text(col * 64 + 32, columnTargetY, config.glyph, { fontSize: '30px' }).setOrigin(0.5);
+        this.columnTargets.set(col, target);
+        this.boardContainer.add(target);
+      }
+    }
+    this.drawGoalOverlay();
+  }
+
+  private drawGoalOverlay(): void {
+    const overlay = this.goalOverlay;
+    const config = this.storyStage?.goal;
+    const goal = this.goal;
+    if (!overlay || !goal) return;
+    overlay.clear();
+    if (config?.kind === 'columns') {
+      for (const [col, hp] of goal.health) {
+        this.columnTargets.get(col)?.setVisible(hp > 0);
+        if (!hp) continue;
+        const x = col * 64 + 10;
+        overlay.fillStyle(0x4b2835).fillRoundedRect(x, columnTargetY + 18, 44, 5, 2);
+        overlay.fillStyle(0x9cdf78).fillRoundedRect(x, columnTargetY + 18, 44 * hp / config.health, 5, 2);
+      }
+    } else if (config?.kind === 'uncover') {
+      const { cols } = this.level.board;
+      for (const index of goal.covered.keys()) {
+        const x = index % cols * 64;
+        const y = Math.floor(index / cols) * 64;
+        overlay.fillStyle(0xfff6da, 0.66).fillRoundedRect(x + 2, y + 2, 60, 60, 10);
+      }
+    }
   }
 
   private layout(): void {
@@ -207,7 +279,7 @@ export class FallingScene extends Scene {
     const { boardWidth, boardHeight } = this;
     const { previewNextRow, allowEarlyDrop } = this.level.incomingRows;
     const available = Math.max(1, height - 196);
-    const previewSpace = previewNextRow ? 84 : 0;
+    const previewSpace = (previewNextRow ? 84 : 0) + (this.columnTargets.size ? 60 : 0);
     const contentHeight = boardHeight + 12 + previewSpace;
     const scale = Math.min(1.15, (width - 24) / (boardWidth + 24), available / contentHeight);
     this.boardContainer.setScale(scale).setPosition(
@@ -244,6 +316,22 @@ export class FallingScene extends Scene {
     this.scoreText = hud.score;
     this.timerText = hud.progress;
     this.statusText = hud.status;
+    this.colorCounters = [];
+    const config = this.storyStage?.goal;
+    if (config?.kind === 'colors') {
+      const spacing = 70;
+      const strip = this.add.container(12, 45);
+      strip.setScale(Math.min(1, (hud.width - (this.gameOver ? 124 : 74)) / (spacing * config.quotas.length)));
+      hud.container.add(strip);
+      this.colorCounters = config.quotas.map((_, i) => {
+        const x = i * spacing;
+        const tile = this.add.image(x + 12, 0, this.tileTexture(i)).setDisplaySize(25, 25);
+        const reward = this.add.image(x + 38, 0, this.tileTexture(-1)).setDisplaySize(25, 25);
+        const text = this.add.text(x + 25, -7, '', { fontSize: '12px', color: '#f5f0e8' });
+        strip.add([tile, reward, text]);
+        return { text, reward };
+      });
+    }
     this.hearts = this.hasLives ? createStoryLives(this, hud.container, hud.width) : [];
     renderStoryLives(this.hearts, this.displayedLifeCharge);
     if (this.level.incomingRows.previewNextRow) this.createPreview();
@@ -262,7 +350,7 @@ export class FallingScene extends Scene {
     for (let col = 1; col < cols; col++) slots.lineBetween(col * 64, 0, col * 64, 64);
     this.previewContainer.add(slots);
     this.preview = this.previewRow.map((color, col) => {
-      const sprite = this.add.image(col * 64 + 32, 32, `tile-${color}`).setDisplaySize(64, 64);
+      const sprite = this.add.image(col * 64 + 32, 32, this.tileTexture(color)).setDisplaySize(64, 64);
       this.previewContainer.add(sprite);
       return sprite;
     });
@@ -279,9 +367,20 @@ export class FallingScene extends Scene {
     const buffProgress = this.requiresBuff ? ` · ${t('Buffs used')}: ${Number(this.buffUsed)} / 1` : '';
     const displayedProgress = stage && (!this.requiresBuff || this.buffUsed)
       ? Math.min(this.storyProgress, stage.target) : this.storyProgress;
-    this.scoreText.setText(stage
-      ? `${t(this.level.delivery ? 'Items delivered' : 'Tiles cleared')}: ${displayedProgress} / ${stage.target}${buffProgress}`
-      : `${t('Score')}: ${this.state.score} · ${t('Rows')}: ${this.state.rowsAdded}`);
+    const label = stage?.progressLabel?.[getPreferences().language] ?? t(this.level.delivery ? 'Items delivered' : 'Tiles cleared');
+    const config = stage?.goal;
+    if (config?.kind === 'colors' && this.goal) {
+      const { colors } = this.goal;
+      this.colorCounters.forEach(({ text, reward }, index) => {
+        const quota = config.quotas[index];
+        text.setText(colors[index] === quota ? '' : `${colors[index]}/${quota}`);
+        reward.setVisible(colors[index] === quota);
+      });
+    }
+    const score = stage
+      ? `${label}: ${displayedProgress} / ${stage.target}${buffProgress}`
+      : `${t('Score')}: ${this.state.score} · ${t('Rows')}: ${this.state.rowsAdded}`;
+    this.scoreText.setText(this.colorCounters.length ? '' : score);
     this.timerText.setText(stage && this.gameOver ? '' : `${t('Next row')}: ${(this.remaining / 1000).toFixed(1)}s`);
     const [top, second] = this.state.grid;
     const danger = top.some(color => color >= 0) || second.some(color => color >= 0);
@@ -476,7 +575,10 @@ export class FallingScene extends Scene {
     for (const { tile, to } of survivors) previewBoard[to.row][to.col] = tile;
     this.settlingPreview = { grid: result.state.grid, board: previewBoard };
     const turnMs = turnDuration(this.state.rowsAdded, this.level);
-    if ((rowClear || columnClear) && !removedTiles.includes(BOMB_ITEM) && !this.reducedMotion) {
+    if (this.columnTargets.size) {
+      removed.forEach(tile => this.boardContainer.bringToTop(tile.sprite));
+      await this.animate(removed.map(tile => tile.sprite), { y: columnTargetY, alpha: 0.3 }, turnMs * 0.48);
+    } else if ((rowClear || columnClear) && !removedTiles.includes(BOMB_ITEM) && !this.reducedMotion) {
       const axis = rowClear ? 'col' : 'row';
       const step = turnMs * 0.30 / Math.max(1, (rowClear ? cols : rows) - 1);
       await Promise.all(removed.map(tile => this.animate([tile.sprite], {
@@ -486,6 +588,7 @@ export class FallingScene extends Scene {
       await this.spinAway(removed.map(tile => tile.sprite), turnMs * 0.48);
     }
     removed.forEach(tile => tile.sprite.destroy());
+    this.updateGoal(result.removed.map((cell, index) => ({ ...cell, color: removedTiles[index] })));
     await Promise.all([...survivors, ...deliveries].map(({ tile, to }) => this.animate([tile.sprite], { y: to.row * 64 + 32 }, turnMs * (slide ? 0.28 : 0.48))));
     const deliveredSprites = deliveries.map(({ tile }) => tile.sprite);
     await Promise.all([
@@ -508,6 +611,26 @@ export class FallingScene extends Scene {
     if (this.finishStoryStage()) return;
     this.updateHUD();
     this.processPending();
+  }
+
+  private updateGoal(removed: (Position & { color: number })[]): void {
+    if (!this.goal) return;
+    const { hits, found } = this.goal.clear(removed);
+    this.drawGoalOverlay();
+    const config = this.storyStage?.goal;
+    if (config?.kind === 'columns' && !this.reducedMotion) {
+      for (const col of hits) {
+        const target = this.columnTargets.get(col)!;
+        this.tweens.add({ targets: target, x: target.x + 5, duration: 65, yoyo: true });
+      }
+    } else if (config?.kind === 'uncover') {
+      for (const { row, col } of found) {
+        const icon = this.add.text(col * 64 + 32, row * 64 + 32, config.glyph, { fontSize: '34px' }).setOrigin(0.5);
+        this.boardContainer.add(icon);
+        this.tweens.add({ targets: icon, y: icon.y - (this.reducedMotion ? 0 : 22), alpha: 0,
+          duration: 420, onComplete: () => icon.destroy() });
+      }
+    }
   }
 
   private finishStoryStage(): boolean {

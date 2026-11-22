@@ -82,7 +82,7 @@ export function storyLevelDetails(
       if (demo) description.append(demo);
     }
   }
-  const objective = `${t(level.delivery ? 'Items to deliver' : 'Tiles to clear')}: ${target}`;
+  const objective = stage.goalText?.[language] ?? `${t(level.delivery ? 'Items to deliver' : 'Tiles to clear')}: ${target}`;
   const conditions = addSection(t('Victory conditions'), level.buffs && !level.delivery ? `${objective} · ${t('Use a power-up')}` : objective);
   const stars = document.createElement('p');
   stars.textContent = t(withoutLives

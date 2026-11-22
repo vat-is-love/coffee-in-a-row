@@ -4,7 +4,7 @@ import { version as appVersion } from '../../package.json';
 import { checkApkUpdate, isAndroidApp, supportsApkUpdates, updateGame } from '../pwa';
 import { getStoryConfig, isStoryMode, loadStory, registerBonusStory, storyTitle, type StoryMode } from '../game/levels/story';
 import { loadBonusStory } from '../game/levels/bonusStory';
-import { t, getCampaignPromoCode, getPreferences, getStoryCheckpoint, getStoryStars, hasBlueThirdStar, resetIntroductionProgress, saveCampaignPromoCode, savePreferences, tileStyles, type Language, type Mode } from './preferences';
+import { t, getCampaignPromoCode, getPreferences, getStoryCheckpoint, getStoryStars, hasBlueThirdStar, resetStoryProgress, saveCampaignPromoCode, savePreferences, tileStyles, type Language, type Mode } from './preferences';
 import type { FallingScene } from '../game/scenes/FallingScene';
 import { showGameHelp } from './gameHelp';
 import { showStoryIntro } from './storyIntro';
@@ -174,9 +174,9 @@ export function installSettings(game: Game): void {
       button.setAttribute('aria-description', `${t('Stars')} ${starCount}/3${blueThird ? ` · ${t('Blue third star')}` : ''}`);
       button.append(stars);
     }
-    if (mode === 'story-large') addButton(t('Reset progress'), completed ? () => {
+    if (mode === 'story-large' || mode === 'bonus-story') addButton(t('Reset progress'), completed ? () => {
       if (!window.confirm(t('Reset all progress for this campaign?'))) return;
-      resetIntroductionProgress();
+      resetStoryProgress(mode);
       storyMap(mode);
     } : undefined);
     map.children[Math.max(0, count - 1 - completed)].scrollIntoView({ block: 'center' });

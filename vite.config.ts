@@ -1,4 +1,4 @@
-import { defineConfig, searchForWorkspaceRoot } from 'vite';
+import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite';
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'path';
@@ -22,7 +22,9 @@ export default defineConfig(({ mode }) => {
       : path.join(levelsDir, file)
   ]));
   const bonusSource = mode === 'e2e' ? path.resolve('tests/fixtures/bonus-story.json') : path.resolve(levelsDir, '../restricted/bonus-story.json');
-  const bonusCode = mode === 'e2e' ? 'b0783d914560ee2a1b64b1dab15f375b' : process.env.COFFEE_CAMPAIGN_PROMO_CODE?.trim();
+  const bonusCode = mode === 'e2e'
+    ? 'b0783d914560ee2a1b64b1dab15f375b'
+    : loadEnv(mode, process.cwd(), 'COFFEE_CAMPAIGN_PROMO_CODE').COFFEE_CAMPAIGN_PROMO_CODE?.trim();
   return {
     root: '.',
     plugins: [
