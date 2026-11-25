@@ -1,12 +1,12 @@
-import type { Textures } from 'phaser';
 import type { FallingScene } from '../game/scenes/FallingScene';
 import { isStoryMode } from '../game/levels/story';
 import { rowsPerLife } from '../game/render/storyLives';
 import { installMenuKeyboard } from './keyboard';
-import { t } from './preferences';
-import { storyLevelDetails } from './storyIntro';
+import { getStoryCheckpoint, t } from './preferences';
+import { storyVictoryCondition } from './storyIntro';
+import { storyStarRules } from './storyStarHelp';
 
-export function showGameHelp(mode: unknown, textures: Textures.TextureManager, rules?: FallingScene['roundRules']): void {
+export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']): void {
   const dialog = document.createElement('dialog');
   dialog.className = 'settings-dialog';
   dialog.setAttribute('aria-labelledby', 'game-help-title');
@@ -14,9 +14,23 @@ export function showGameHelp(mode: unknown, textures: Textures.TextureManager, r
     <h1 id="game-help-title" tabindex="-1" autofocus></h1>
     <div class="story-intro"></div>
     <form method="dialog" class="settings-actions"><button></button></form>`;
-  dialog.querySelector('h1')!.textContent = t('How to play');
+  dialog.querySelector('h1')!.textContent = t(isStoryMode(mode) ? 'Level rules' : 'How to play');
   dialog.querySelector('button')!.textContent = t('Back');
   const content = dialog.querySelector('.story-intro')!;
+  if (rules?.stage && isStoryMode(mode)) {
+    const stars = document.createElement('section');
+    const starsHeading = document.createElement('h2');
+    starsHeading.textContent = t('How to earn stars');
+    stars.append(starsHeading, storyStarRules(rules.stage.thirdStar, rules.hasLives, rules.levelIndex < getStoryCheckpoint(mode)));
+
+    const goal = document.createElement('section');
+    const goalHeading = document.createElement('h2');
+    goalHeading.textContent = t('Victory conditions');
+    const condition = document.createElement('p');
+    condition.textContent = storyVictoryCondition(rules.stage);
+    goal.append(goalHeading, condition);
+    content.append(stars, goal);
+  }
   const section = document.createElement('section');
   const heading = document.createElement('h2');
   heading.textContent = t('Controls');
@@ -47,9 +61,6 @@ export function showGameHelp(mode: unknown, textures: Textures.TextureManager, r
     if (buffs?.includes('bomb')) {
       addRule(t('Tap a bomb to clear the surrounding 3 × 3 area.'));
       addRule(t('A bomb hit by another power-up clears a 5 × 5 area. All blasts in the chain happen together.'));
-    }
-    if (rules.stage && isStoryMode(mode)) {
-      content.after(storyLevelDetails(mode, rules.levelIndex, rules.stage, textures, !rules.hasLives, false));
     }
   }
   installMenuKeyboard(dialog);

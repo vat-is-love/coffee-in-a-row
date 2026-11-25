@@ -1,0 +1,65 @@
+import type { StoryChallenge } from '../game/levels/story';
+import { installMenuKeyboard } from './keyboard';
+import { getPreferences, t } from './preferences';
+
+export function storyChallengeHint(challenge: StoryChallenge | undefined, revealed: boolean): HTMLElement {
+  const hint = document.createElement('p');
+  hint.textContent = challenge?.hint[getPreferences().language] ?? t('This level has no third-star challenge.');
+  if (!challenge || revealed) return hint;
+
+  hint.inert = true;
+  const notice = document.createElement('p');
+  notice.textContent = t('Clear this level to reveal the hint.');
+  const locked = document.createElement('div');
+  locked.className = 'story-hint-locked';
+  locked.append(hint, notice);
+  return locked;
+}
+
+export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: boolean, revealed: boolean): HTMLElement {
+  const rules = document.createElement('dl');
+  rules.className = 'story-star-rules';
+  const addRule = (label: string, text?: string) => {
+    const heading = document.createElement('dt');
+    heading.textContent = t(label);
+    const description = document.createElement('dd');
+    description.textContent = text ? t(text) : '';
+    rules.append(heading, description);
+    return description;
+  };
+
+  addRule('First star', 'Win the level.');
+  addRule('Second star', hasLives ? 'Win without losing a life.' : 'In a level without lives, every win earns the second star.');
+  const third = addRule('Third star', challenge ? 'Win and complete this challenge in the same attempt.' : undefined);
+  third.append(storyChallengeHint(challenge, revealed));
+  const blue = addRule('Blue third star', !challenge ? 'Unavailable on this level.' : hasLives
+    ? 'Earn the third star without losing a life in that attempt.'
+    : 'In a level without lives, the third star is always blue.');
+  blue.previousElementSibling!.classList.add('blue-third-star');
+  return rules;
+}
+
+export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLives: boolean): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'story-star-help';
+  button.textContent = '?';
+  button.setAttribute('aria-label', t('How to earn stars'));
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.addEventListener('click', () => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'settings-dialog';
+    dialog.setAttribute('aria-labelledby', 'story-star-help-title');
+    dialog.innerHTML = `
+      <form method="dialog">
+        <button class="settings-close" aria-label="${t('Close')}">×</button>
+        <h1 id="story-star-help-title">${t('How to earn stars')}</h1>
+      </form>`;
+    dialog.append(storyStarRules(challenge, hasLives, true));
+    installMenuKeyboard(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    button.closest('dialog')!.append(dialog);
+    dialog.showModal();
+  });
+  return button;
+}

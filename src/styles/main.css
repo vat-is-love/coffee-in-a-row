@@ -278,7 +278,20 @@ canvas {
 .menu-panel p { margin: 4px 0 20px; color: var(--color-text-muted); }
 .story-map { max-width: 300px; margin: 0 auto; }
 .story-map .mode-option { text-align: center; }
+.story-result-rating { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
 .settings-dialog .story-attempt-stars { color: #ffc766; font-size: 2rem; }
+.story-star-help {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #e4cfad66;
+  border-radius: 50%;
+  background: var(--color-bg-secondary);
+  color: var(--color-text);
+  font: bold 22px var(--font-main);
+  cursor: pointer;
+}
+.story-star-help:hover, .story-star-help:focus-visible { border-color: var(--color-accent); }
 .level-stars { margin-inline-start: 10px; color: #ffc766; white-space: nowrap; }
 .blue-third-star, .settings-dialog .blue-third-star { color: #73caff; }
 .settings-dialog .settings-close {
@@ -298,6 +311,10 @@ canvas {
 
 .story-intro h2 { font-size: 17px; margin: 12px 0 6px; color: #ffc766; }
 .story-intro section + section { border-top: 1px solid #e4cfad44; }
+.story-star-rules { clear: both; margin: 0 0 16px; }
+.story-star-rules dt { color: #ffc766; font-weight: bold; margin-top: 10px; }
+.story-star-rules dd { color: #c7bcb0; font-size: 14px; }
+.story-star-rules dd p { font-size: inherit; margin: 4px 0 0; }
 .story-hint-locked { display: grid; overflow: hidden; }
 .story-hint-locked p { grid-area: 1 / 1; align-self: center; }
 .story-hint-locked p[inert] { filter: blur(8px); }

@@ -98,7 +98,7 @@ test('Story retries after defeat and requires both the tile goal and a buff when
   await expect.poll(() => page.evaluate(`[${scene}.levelIndex, ${scene}.scoreText.text]`)).toEqual([2, 'Items delivered: 0 / 2']);
   await page.keyboard.press('Escape');
   const menu = page.getByRole('dialog', { name: 'Game menu' });
-  await expect(menu.getByRole('button')).toHaveText(['Main menu', 'Choose level', 'Settings', 'How to play', 'Restart level', 'Resume game']);
+  await expect(menu.getByRole('button')).toHaveText(['Main menu', 'Choose level', 'Settings', 'Level rules', 'Restart level', 'Resume game']);
   await page.evaluate(`${scene}.state.delivered = 1`);
   await menu.getByRole('button', { name: 'Restart level' }).click();
   await expect.poll(() => page.evaluate(`[${scene}.levelIndex, ${scene}.state.delivered, ${scene}.state.rowsAdded]`)).toEqual([2, 0, 0]);
@@ -119,11 +119,13 @@ test('Story awards the second and third stars independently across attempts', { 
   await beginStoryLevel(page, 1);
   await page.keyboard.press('Escape');
   const pause = page.getByRole('dialog', { name: 'Game menu' });
-  const helpButton = pause.getByRole('button', { name: 'How to play' });
+  const helpButton = pause.getByRole('button', { name: 'Level rules' });
   await helpButton.click();
-  const help = page.getByRole('dialog', { name: 'How to play' });
+  const help = page.getByRole('dialog', { name: 'Level rules' });
+  await expect(help.getByRole('heading', { level: 2 })).toHaveText(['How to earn stars', 'Victory conditions', 'Controls']);
+  await expect(help.locator('dt')).toHaveText(['First star', 'Second star', 'Third star', 'Blue third star']);
   await expect(help).toContainText('Tiles to clear: 4');
-  await expect(help).toContainText('Win without losing a life for the second star.');
+  await expect(help).toContainText('Win without losing a life.');
   await expect(help).toContainText('Clear this level to reveal the hint.');
   await page.keyboard.press('Escape');
   await expect(help).toBeHidden();
@@ -142,6 +144,21 @@ test('Story awards the second and third stars independently across attempts', { 
   })()`);
   const result = page.getByRole('dialog', { name: 'Stage cleared' });
   await expect(result.locator('.story-attempt-stars')).toHaveText('★☆★');
+  const starButton = result.getByRole('button', { name: 'How to earn stars' });
+  await starButton.click();
+  const starHelp = page.getByRole('dialog', { name: 'How to earn stars' });
+  await expect(starHelp.locator('dt')).toHaveText(['First star', 'Second star', 'Third star', 'Blue third star']);
+  await expect(starHelp).toContainText('Win the level.');
+  await expect(starHelp).toContainText('Win without losing a life.');
+  await expect(starHelp).toContainText('Win and complete this challenge in the same attempt.');
+  await expect(starHelp.getByText('Finish with an empty top-left corner.')).toBeVisible();
+  await expect(starHelp).toContainText('Earn the third star without losing a life in that attempt.');
+  await starHelp.getByRole('button', { name: 'Close' }).click();
+  await expect(starHelp).toBeHidden();
+  await expect(starButton).toBeFocused();
+  await starButton.click();
+  await page.keyboard.press('Escape');
+  await expect(starHelp).toBeHidden();
   await result.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('dialog', { name: 'Level 2', exact: true }).getByRole('button', { name: 'Choose level' }).click();
   const completed = page.getByRole('button', { name: 'Level 1 · Completed' });
@@ -149,6 +166,12 @@ test('Story awards the second and third stars independently across attempts', { 
   await expect(completed.locator('.blue-third-star')).toHaveCount(0);
   await completed.click();
   await beginStoryLevel(page, 1);
+  await page.keyboard.press('Escape');
+  await helpButton.click();
+  await expect(help.getByText('Finish with an empty top-left corner.')).toBeVisible();
+  await help.getByRole('button', { name: 'Back' }).click();
+  await pause.getByRole('button', { name: 'Resume game' }).click();
+  await page.waitForFunction("window.__GAME__?.scene.isActive('FallingScene')");
   await page.evaluate(`${scene}.cleared = 4; ${scene}.requestDrop()`);
   await expect(result).toBeVisible();
   await result.getByRole('button', { name: 'Replay' }).click();
@@ -175,6 +198,15 @@ for (const campaign of ['Test campaign', 'No-lives test campaign']) {
     await beginStoryLevel(page, 1);
     await page.waitForFunction(`${scene}?.hearts && !${scene}.isProcessing`);
     expect(await page.evaluate(`${scene}.hearts.length`)).toBe(0);
+    await page.keyboard.press('Escape');
+    const pause = page.getByRole('dialog', { name: 'Game menu' });
+    await pause.getByRole('button', { name: 'Level rules' }).click();
+    const help = page.getByRole('dialog', { name: 'Level rules' });
+    await expect(help).toContainText('In a level without lives, every win earns the second star.');
+    await expect(help).toContainText('In a level without lives, the third star is always blue.');
+    await help.getByRole('button', { name: 'Back' }).click();
+    await pause.getByRole('button', { name: 'Resume game' }).click();
+    await page.waitForFunction("window.__GAME__?.scene.isActive('FallingScene')");
     await page.evaluate(`(async () => {
       const scene = ${scene};
       scene.state.grid.forEach((row, index) => {

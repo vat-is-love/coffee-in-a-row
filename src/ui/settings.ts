@@ -339,9 +339,9 @@ export function installSettings(game: Game): void {
     addButton(t('Main menu'), () => leaveGame(mainMenu), actions, '');
     if (isStoryMode(mode)) addButton(t('Choose level'), () => leaveGame(() => storyMap(mode)), actions, '');
     const settingsButton = addButton(t('Settings'), openSettings, actions, '');
-    addButton(t('How to play'), () => {
+    addButton(t(isStoryMode(mode) ? 'Level rules' : 'How to play'), () => {
       const rules = suspended === 'FallingScene' ? (game.scene.getScene(suspended) as FallingScene).roundRules : undefined;
-      showGameHelp(mode, game.textures, rules);
+      showGameHelp(mode, rules);
     }, actions, '');
     addButton(t('Restart level'), () => {
       if (!suspended) return;

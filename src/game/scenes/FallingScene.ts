@@ -11,6 +11,7 @@ import type { Position } from '../logic/types';
 import { showFallingLeaderboard } from '../../ui/fallingLeaderboard';
 import { showStoryIntro } from '../../ui/storyIntro';
 import { showStoryResult } from '../../ui/storyResult';
+import { storyStarHelpButton } from '../../ui/storyStarHelp';
 import { createStoryGoal, type StoryIcon } from '../levels/storyGoal';
 import { addStoryIcon } from '../render/storyIcons';
 
@@ -646,14 +647,17 @@ export class FallingScene extends Scene {
     this.pendingTile = null;
     this.updateHUD();
     const messages = this.story.messages[getPreferences().language];
-    const details = document.createElement('p');
-    details.className = 'story-attempt-stars';
-    details.setAttribute('role', 'img');
-    details.setAttribute('aria-label', `${t('Stars')}: ${1 + Number(!this.lifeLost) + Number(earnedThirdStar)}/3`);
+    const details = document.createElement('div');
+    details.className = 'story-result-rating';
+    const stars = document.createElement('span');
+    stars.className = 'story-attempt-stars';
+    stars.setAttribute('role', 'img');
+    stars.setAttribute('aria-label', `${t('Stars')}: ${1 + Number(!this.lifeLost) + Number(earnedThirdStar)}/3`);
     const third = document.createElement('span');
     third.textContent = earnedThirdStar ? '★' : '☆';
     if (earnedThirdStar && !this.lifeLost) third.className = 'blue-third-star';
-    details.append(this.lifeLost ? '★☆' : '★★', third);
+    stars.append(this.lifeLost ? '★☆' : '★★', third);
+    details.append(stars, storyStarHelpButton(this.activeChallenge, this.hasLives));
     const cleanup = showStoryResult(
       finished ? messages.victory : messages.levelComplete,
       finished ? t('Back to map') : t('Next'),

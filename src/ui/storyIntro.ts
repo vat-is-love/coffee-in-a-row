@@ -3,6 +3,7 @@ import { getStoryConfig, type loadStory, type StoryMode } from '../game/levels/s
 import type { Textures } from 'phaser';
 import { getPreferences, getStoryCheckpoint, t } from './preferences';
 import { showStoryResult } from './storyResult';
+import { storyChallengeHint } from './storyStarHelp';
 
 const demoTiles = new Map([
   ['group', 0], ['horizontal', ROW_CLEAR_ITEM], ['vertical', COLUMN_CLEAR_ITEM],
@@ -57,33 +58,38 @@ function makeDemo(demo: string, textures: Textures.TextureManager): HTMLElement 
   return board;
 }
 
-export function storyLevelDetails(
+export function storyVictoryCondition({ goalText, level, target }: ReturnType<typeof loadStory>['stages'][number]): string {
+  const objective = goalText?.[getPreferences().language] ?? `${t(level.delivery ? 'Items to deliver' : 'Tiles to clear')}: ${target}`;
+  return level.buffs && !level.delivery ? `${objective} · ${t('Use a power-up')}` : objective;
+}
+
+function storyLevelDetails(
   mode: StoryMode, levelIndex: number, stage: ReturnType<typeof loadStory>['stages'][number],
-  textures: Textures.TextureManager, withoutLives: boolean, includeDescription = true
+  textures: Textures.TextureManager, withoutLives: boolean
 ): HTMLElement {
-  const { briefing, level, thirdStar, target } = stage;
+  const { briefing, thirdStar } = stage;
   const { language } = getPreferences();
   const details = document.createElement('div');
   details.className = 'story-intro';
-  const addSection = (label: string, text: string) => {
+  const addSection = (label: string, text?: string) => {
     const section = document.createElement('section');
     const heading = document.createElement('h2');
     heading.textContent = label;
-    const paragraph = document.createElement('p');
-    paragraph.textContent = text;
-    section.append(heading, paragraph);
+    section.append(heading);
+    if (text !== undefined) {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = text;
+      section.append(paragraph);
+    }
     details.append(section);
     return section;
   };
-  if (includeDescription) {
-    const description = addSection(t('Description'), briefing?.[language] ?? '');
-    if (briefing?.demo) {
-      const demo = makeDemo(briefing.demo, textures);
-      if (demo) description.append(demo);
-    }
+  const description = addSection(t('Description'), briefing?.[language] ?? '');
+  if (briefing?.demo) {
+    const demo = makeDemo(briefing.demo, textures);
+    if (demo) description.append(demo);
   }
-  const objective = stage.goalText?.[language] ?? `${t(level.delivery ? 'Items to deliver' : 'Tiles to clear')}: ${target}`;
-  const conditions = addSection(t('Victory conditions'), level.buffs && !level.delivery ? `${objective} · ${t('Use a power-up')}` : objective);
+  const conditions = addSection(t('Victory conditions'), storyVictoryCondition(stage));
   const stars = document.createElement('p');
   stars.textContent = t(withoutLives
     ? 'Without lives, winning earns two stars. The third star requires a separate challenge.'
@@ -91,17 +97,7 @@ export function storyLevelDetails(
   conditions.append(stars);
   const completed = levelIndex < getStoryCheckpoint(mode);
   if (completed || thirdStar) {
-    const section = addSection(t('Third star'), thirdStar?.hint[language] ?? t('This level has no third-star challenge.'));
-    if (!completed) {
-      const hint = section.querySelector('p')!;
-      hint.inert = true;
-      const overlay = document.createElement('p');
-      overlay.textContent = t('Clear this level to reveal the hint.');
-      const locked = document.createElement('div');
-      locked.className = 'story-hint-locked';
-      hint.replaceWith(locked);
-      locked.append(hint, overlay);
-    }
+    addSection(t('Third star')).append(storyChallengeHint(thirdStar, completed));
   }
   return details;
 }
