@@ -2,7 +2,7 @@ import { notifyDataChanged } from './storage';
 import { promoCodePattern } from '../game/levels/promoCode';
 import type { StoryMode } from '../game/levels/story';
 export type Language = 'en' | 'ru';
-export const tileStyles = ['beans', 'food', 'emoji'] as const;
+export const tileStyles = ['beans', 'round-beans'] as const;
 export type TileStyle = typeof tileStyles[number];
 
 export type Mode = 'classic' | 'falling' | 'zen' | StoryMode;
@@ -20,7 +20,6 @@ export const PREFERENCES_KEY = 'coffee-preferences';
 let language: Language = 'en';
 let vibration = true;
 let tileStyle: TileStyle = 'beans';
-let roundCampaignTiles = false;
 let storyWithoutLives = false;
 const pendingStoryCheckpoints: Partial<Record<StoryMode, number>> = {};
 function readStoredPreferences() {
@@ -38,9 +37,8 @@ try {
   if (typeof saved.vibration === 'boolean') vibration = saved.vibration;
   storyWithoutLives = saved.storyWithoutLives === true;
   tileStyle = tileStyles.find(style => style === saved.tileStyle) ?? tileStyle;
-  roundCampaignTiles = saved.roundCampaignTiles === true;
 } catch { /* Preferences are optional when storage is unavailable. */ }
-export function getPreferences() { return { language, vibration, storyWithoutLives, tileStyle, roundCampaignTiles }; }
+export function getPreferences() { return { language, vibration, storyWithoutLives, tileStyle }; }
 export function getStartupPreferences() {
   return { mode: mode === 'classic' || mode === undefined ? mode : 'falling', languageChosen };
 }
@@ -100,7 +98,7 @@ export function resetStoryProgress(storyMode: StoryMode): void {
   pendingStoryStars[missingSecondStarKeys[storyMode]] = [];
   persistPreferences(true);
 }
-export function savePreferences(next: { language: Language; vibration: boolean; storyWithoutLives?: boolean; tileStyle?: TileStyle; roundCampaignTiles?: boolean; mode?: Mode }): void {
+export function savePreferences(next: { language: Language; vibration: boolean; storyWithoutLives?: boolean; tileStyle?: TileStyle; mode?: Mode }): void {
   if (next.mode) mode = next.mode;
   languageChosen = true;
   language = next.language;
@@ -108,7 +106,6 @@ export function savePreferences(next: { language: Language; vibration: boolean; 
   vibration = next.vibration;
   storyWithoutLives = next.storyWithoutLives ?? storyWithoutLives;
   tileStyle = next.tileStyle ?? tileStyle;
-  roundCampaignTiles = next.roundCampaignTiles ?? roundCampaignTiles;
   document.documentElement.lang = language;
   persistPreferences();
   if (cancelVibration) requestVibration('cancel');
@@ -143,7 +140,7 @@ function persistPreferences(preserveStoredPreferences = false, campaignPromoCode
       language, vibration, ...storedMode, version: 1, ...(preserveStoredPreferences ? saved : {}),
       storyWithoutLives: storyWithoutLives || undefined,
       tileStyle,
-      roundCampaignTiles: roundCampaignTiles || undefined,
+      roundCampaignTiles: undefined,
       storyCheckpoint, campaignPromoCode,
       ...checkpoints,
       ...stars
@@ -184,9 +181,6 @@ const russian: Record<string, string> = {
   'Competitive mode': 'Соревновательный режим',
   'Story mode': 'Режим истории',
   'Promo code': 'Промокод',
-  'Campaign tile style': 'Стиль фишек открытой кампании',
-  'Current tiles': 'Текущие',
-  'Round tiles': 'Круглые',
   'Redeem': 'Активировать',
   'Campaign unlocked.': 'Кампания открыта.',
   'Invalid promo code.': 'Неверный промокод.',
@@ -329,10 +323,9 @@ const russian: Record<string, string> = {
   "Tap connected groups of 2+. Columns gather in the center. Clear space before the next row arrives.": "Убирайте группы от 2 фишек. Столбцы сдвигаются к центру. Освобождайте место для нового ряда.",
   "Changing mode ends the current round.": "Смена режима завершает текущую партию.",
   "Language": "Язык",
-  "Tile style": "Стиль фишек",
+  "Coffee bean style": "Стиль кофейных зёрен",
   "Coffee beans": "Кофейные зёрна",
-  "Food sprites": "Рисованная еда",
-  "Emoji": "Эмодзи",
+  "Coffee beans in circles": "Кофейные зёрна в кружочках",
   "Vibration": "Вибрация",
   "Light feedback for matches, stronger feedback on game over.": "Лёгкий отклик при удалении фишек, более заметный при проигрыше.",
   "Game over · Top 10": "Игра окончена · Топ-10",

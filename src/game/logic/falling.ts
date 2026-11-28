@@ -222,7 +222,7 @@ function settle(grid: FallingGrid, removed: Position[] = [], center = true) {
   return { grid: settled, motions, deliveries };
 }
 
-function ensureGroup(grid: FallingGrid, added: Position[] = []): void {
+export function ensureGroup(grid: FallingGrid, added: Position[] = []): void {
   if (grid.some((cells, row) => cells.some((tile, col) => tile < STORY_ITEM &&
       (tile === cells[col + 1] || tile === grid[row + 1]?.[col])))) return;
   // Keep the full board playable. Prefer adjusting a freshly generated tile.
@@ -238,19 +238,35 @@ function ensureGroup(grid: FallingGrid, added: Position[] = []): void {
 }
 
 /** Motion records preserve each surviving tile's identity through gravity and centering. */
-export function clearAt(state: FallingState, start: Position, description: FallingLevel = fallingLevel, incomingItem = false): {
+export function clearAt(state: FallingState, start: Position, description: FallingLevel = fallingLevel,
+  incomingItem = false, removed = findRemoval(state.grid, start),
+  revealTile?: (position: Position) => number | undefined): {
   state: FallingState; removed: Position[]; motions: TileMotion[]; deliveries: TileMotion[]; refills: TileMotion[];
   recruit?: TileMotion; replacement?: Position & { previous: number };
+  reveals?: (TileMotion & { tile: number })[];
 } {
-  const removed = findRemoval(state.grid, start);
   const refills: TileMotion[] = [];
   if (!removed.length) return { state, removed, motions: [], deliveries: [], refills };
   const { board, refillAfterRemoval, delivery } = description;
   const recruits = description.recruitOnClear && state.grid[start.row][start.col] < STORY_ITEM;
-  const source = recruits ? state.grid.map(row => [...row]) : state.grid;
+  const source = recruits || revealTile ? state.grid.map(row => [...row]) : state.grid;
   if (recruits) source[start.row][start.col] = RECRUIT_TILE;
   const isStart = ({ row, col }: Position) => row === start.row && col === start.col;
-  const { grid, motions, deliveries } = settle(source, recruits ? removed.filter(pos => !isStart(pos)) : removed, !refillAfterRemoval);
+  const revealed = new Map<number, number>();
+  const cleared = recruits || revealTile ? removed.filter(pos => {
+    if (recruits && isStart(pos)) return false;
+    const tile = revealTile?.(pos);
+    if (tile === undefined) return true;
+    source[pos.row][pos.col] = tile;
+    revealed.set(pos.row * board.cols + pos.col, tile);
+    return false;
+  }) : removed;
+  const { grid, motions, deliveries } = settle(source, cleared, !refillAfterRemoval);
+  const reveals = revealed.size ? motions.flatMap(motion => {
+    const { row, col } = motion.from;
+    const tile = revealed.get(row * board.cols + col);
+    return tile === undefined ? [] : [{ ...motion, tile }];
+  }) : undefined;
   const recruit = recruits ? motions.find(({ from }) => isStart(from)) : undefined;
   const next = { ...state, grid, score: state.score + removed.length * (removed.length - 1) * 50,
     delivered: state.delivered + deliveries.length };
@@ -288,7 +304,7 @@ export function clearAt(state: FallingState, start: Position, description: Falli
     ensureGroup(grid, refills.map(({ to }) => to));
     next.seed = rng.getSeed();
   }
-  return { state: next, removed, motions, deliveries, refills, recruit, replacement };
+  return { state: next, removed, motions, deliveries, refills, recruit, replacement, reveals };
 }
 
 export function recoverOverflow(state: FallingState) {

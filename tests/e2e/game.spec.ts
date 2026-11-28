@@ -3,7 +3,7 @@
  */
 
 import { test, expect, type CDPSession, type Page } from '@playwright/test';
-import { chooseCompetitive } from './menu';
+import { chooseCompetitive, openGameSettings } from './menu';
 
 test.describe('Coffee Match: Match-3 Demo', () => {
   test('loads the playable board without errors', { tag: ['@classic', '@smoke'] }, async ({ page }) => {
@@ -24,15 +24,47 @@ test.describe('Coffee Match: Match-3 Demo', () => {
       const scene = game.scene.getScene('GameScene');
       return Array.from({ length: scene.config.tileTypes }, (_, index) => {
         const source = game.textures.get(`tile-${index}`).getSourceImage();
-        const emoji = game.textures.get(`tile-emoji-${index}`).getSourceImage();
-        return [
-          source instanceof HTMLCanvasElement, source.width, source.height,
-          emoji instanceof HTMLImageElement, emoji.width, emoji.height
-        ];
+        return [source instanceof HTMLCanvasElement, source.width, source.height];
       });
     });
-    expect(palette).toEqual(Array.from({ length: 6 }, () => [true, 64, 64, true, 64, 64]));
+    expect(palette).toEqual(Array.from({ length: 6 }, () => [true, 64, 64]));
     expect(errors).toHaveLength(0);
+  });
+
+  test('switches bean styles on an existing board and draws smaller circles', { tag: ['@classic', '@preferences'] }, async ({ page }) => {
+    await ready(page);
+    const pixels = () => page.evaluate(() => {
+      const { textures } = (window as any).__GAME__;
+      return Array.from({ length: 6 }, (_, index) => {
+        const ctx = textures.get(`tile-${index}`).context as CanvasRenderingContext2D;
+        const [r, g, b, alpha] = ctx.getImageData(32, 16, 1, 1).data;
+        const [red, green, blue] = ctx.getImageData(32, 38, 1, 1).data;
+        return {
+          outside: ctx.getImageData(32, 8, 1, 1).data[3],
+          circle: alpha ? (r << 16) | (g << 8) | b : null,
+          bean: (red << 16) | (green << 8) | blue
+        };
+      });
+    });
+    const grid = () => page.evaluate(() => (window as any).__GAME__.scene.getScene('GameScene').state.grid);
+    const initialGrid = await grid();
+    expect(initialGrid).toBeDefined();
+    const plain = await pixels();
+    expect(plain.map(({ circle }) => circle)).toEqual(Array(6).fill(null));
+    await openGameSettings(page);
+    const style = page.getByRole('combobox', { name: 'Coffee bean style' });
+    await style.selectOption('round-beans');
+    expect(await pixels()).toEqual([
+      { outside: 0, circle: 0xf04445, bean: 0xa51c2d },
+      { outside: 0, circle: 0xf9e436, bean: 0xaa6500 },
+      { outside: 0, circle: 0x42d66b, bean: 0x137332 },
+      { outside: 0, circle: 0x8657e8, bean: 0x34186c },
+      { outside: 0, circle: 0x32c6ff, bean: 0x08618b },
+      { outside: 0, circle: 0xf1f2f5, bean: 0x8592a6 }
+    ]);
+    await style.selectOption('beans');
+    expect(await pixels()).toEqual(plain);
+    expect(await grid()).toEqual(initialGrid);
   });
 
   for (const viewport of [

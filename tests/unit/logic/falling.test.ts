@@ -17,6 +17,24 @@ function empty(): FallingState {
 const count = (state: FallingState) => state.grid.flat().filter(n => n >= 0).length;
 
 describe('Falling rows', () => {
+  it('reveals a tile at the cleared position before gravity and top refill', () => {
+    const level: FallingLevel = {
+      ...testLevel,
+      board: { ...testLevel.board, initial: { kind: 'generated', filledBottomRows: 8, emptyTopRows: 0 } },
+      refillAfterRemoval: true
+    };
+    const state = createFalling(42, level);
+    for (let row = 0; row < 8; row++) state.grid[row][0] = row >= 6 ? 1 : 0;
+    state.grid[6][1] = state.grid[7][1] = 2;
+    const from = { row: 6, col: 0 };
+    const to = { row: 7, col: 0 };
+    const result = clearAt(state, from, level, false, undefined, cell => cell.row === 6 ? RECRUIT_TILE : undefined);
+    expect(result.reveals).toEqual([{ from, to, tile: RECRUIT_TILE }]);
+    expect(result.state.grid[to.row][to.col]).toBe(RECRUIT_TILE);
+    expect(result.refills).toEqual([{ from: { row: -1, col: 0 }, to: { row: 0, col: 0 } }]);
+    expect(state.grid[from.row][from.col]).toBe(1);
+  });
+
   it('refills emptied columns in place, including cells opened by a delivered item', () => {
     const level: FallingLevel = {
       ...testLevel,

@@ -7,8 +7,14 @@ it('awards whole groups per move and clamps damage per column at zero', () => {
   groups.clear(tiles.slice(0, 2));
   groups.clear(tiles.slice(2, 4));
   expect(groups.progress).toBe(0);
+  expect(groups.groupColors).toEqual([]);
   groups.clear(tiles);
   expect(groups.progress).toBe(2);
+  expect(groups.groupColors).toEqual([1, 1]);
+  groups.clear(tiles.slice(0, 3).map(tile => ({ ...tile, color: 0 })));
+  groups.clear(tiles.map(tile => ({ ...tile, color: 2 })));
+  expect(groups.progress).toBe(5);
+  expect(groups.groupColors).toEqual([1, 1, 0, 2]);
 
   const columns = createStoryGoal({ kind: 'columns', columns: [0, 2], health: 2, glyph: '◆' }, 5, 6, 9);
   expect([...columns.clear(tiles).hits]).toEqual([0]);

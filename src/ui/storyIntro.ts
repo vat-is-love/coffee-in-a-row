@@ -58,8 +58,12 @@ function makeDemo(demo: string, textures: Textures.TextureManager): HTMLElement 
   return board;
 }
 
-export function storyVictoryCondition({ goalText, level, target }: ReturnType<typeof loadStory>['stages'][number]): string {
-  const objective = goalText?.[getPreferences().language] ?? `${t(level.delivery ? 'Items to deliver' : 'Tiles to clear')}: ${target}`;
+export function storyVictoryCondition(
+  { goalText, noLivesGoalText, level, target }: ReturnType<typeof loadStory>['stages'][number], withoutLives = false
+): string {
+  const { language } = getPreferences();
+  const objective = goalText?.[language] ?? `${t(level.delivery ? 'Items to deliver' : 'Tiles to clear')}: ${target}`;
+  if (withoutLives && noLivesGoalText) return `${objective} ${noLivesGoalText[language]}`;
   return level.buffs && !level.delivery ? `${objective} · ${t('Use a power-up')}` : objective;
 }
 
@@ -89,14 +93,16 @@ function storyLevelDetails(
     const demo = makeDemo(briefing.demo, textures);
     if (demo) description.append(demo);
   }
-  const conditions = addSection(t('Victory conditions'), storyVictoryCondition(stage));
+  const conditions = addSection(t('Victory conditions'), storyVictoryCondition(stage, withoutLives));
+  const noHearts = withoutLives || (stage.createRule ? !stage.ruleLives : stage.level.refillAfterRemoval);
   const stars = document.createElement('p');
-  stars.textContent = t(withoutLives
-    ? 'Without lives, winning earns two stars. The third star requires a separate challenge.'
+  stars.textContent = t(noHearts
+    ? stage.createRule && !thirdStar ? 'In a level without lives, every win earns the second star.' :
+      'Without lives, winning earns two stars. The third star requires a separate challenge.'
     : 'Win the level for the first star. Win without losing a life for the second star.');
   conditions.append(stars);
   const completed = levelIndex < getStoryCheckpoint(mode);
-  if (completed || thirdStar) {
+  if (completed || thirdStar || stage.createRule) {
     addSection(t('Third star')).append(storyChallengeHint(thirdStar, completed));
   }
   return details;
@@ -107,7 +113,7 @@ export function showStoryIntro(
   textures: Textures.TextureManager, start: () => void,
   { mapScreen, returnToMap }: { mapScreen?: HTMLElement; returnToMap?: () => void }
 ): () => void {
-  const withoutLives = stage.level.refillAfterRemoval || getStoryConfig(mode)?.withoutLives === true || getPreferences().storyWithoutLives;
+  const withoutLives = getStoryConfig(mode)?.withoutLives === true || getPreferences().storyWithoutLives;
   const details = storyLevelDetails(mode, levelIndex, stage, textures, withoutLives);
   return showStoryResult(`${t('Level')} ${levelIndex + 1}`, t(mapScreen ? 'Start level' : 'Next'), start, {
     details,

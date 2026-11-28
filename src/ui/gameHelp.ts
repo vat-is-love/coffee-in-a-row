@@ -27,7 +27,7 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
     const goalHeading = document.createElement('h2');
     goalHeading.textContent = t('Victory conditions');
     const condition = document.createElement('p');
-    condition.textContent = storyVictoryCondition(rules.stage);
+    condition.textContent = storyVictoryCondition(rules.stage, rules.withoutLives);
     goal.append(goalHeading, condition);
     content.append(stars, goal);
   }
@@ -49,12 +49,13 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
     const refill = rules.level.refillAfterRemoval;
     addRule(t(refill
       ? 'Tap a group of two or more matching tiles that touch along an edge. After a clear, tiles fall and new ones fill the board from above.'
-      : 'Tap a group of two or more matching tiles that touch along an edge. After a clear, the remaining columns move toward the center.'));
+      : rules.stage?.createRule ? 'Tap groups of 2+' :
+        'Tap a group of two or more matching tiles that touch along an edge. After a clear, the remaining columns move toward the center.'));
     addRule(t('Use the arrow keys or WASD to move and Enter or Space to clear a group.'));
     if (!refill) {
       addRule(t('New rows arrive from above when the timer runs out.'));
       if (rules.level.incomingRows.allowEarlyDrop) addRule(t('Drop the next row early with the button below the board or the E key.'));
-      addRule(t(rules.hasLives
+      if (!rules.stage?.createRule) addRule(t(rules.hasLives
         ? 'When a new row cannot fit, you spend a life to make room at the top. If you are out of lives, the round ends.'
         : 'The round ends when a new row cannot fit.'));
       if (rules.hasLives) addRule(t('Every {rows} new rows restore one life.').replace('{rows}', String(rowsPerLife)));

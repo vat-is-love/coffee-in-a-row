@@ -66,15 +66,20 @@ test('keyboard navigation returns after using the mouse in menus', { tag: ['@pre
 });
 
 test('main menu settings apply on a separate screen and persist after reload', { tag: ['@preferences', '@smoke'] }, async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('coffee-preferences')) {
+      localStorage.setItem('coffee-preferences', JSON.stringify({ language: 'en', tileStyle: 'emoji' }));
+    }
+  });
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('radio')).toHaveCount(0);
-  const tileStyle = page.getByRole('combobox', { name: 'Tile style' });
+  const tileStyle = page.getByRole('combobox', { name: 'Coffee bean style' });
   await expect(tileStyle).toHaveValue('beans');
-  await tileStyle.selectOption('food');
-  await tileStyle.selectOption('emoji');
+  await expect(tileStyle.getByRole('option')).toHaveText(['Coffee beans', 'Coffee beans in circles']);
+  await tileStyle.selectOption('round-beans');
   await page.getByRole('combobox', { name: 'Language' }).selectOption('ru');
   await expect(page.getByRole('heading', { name: 'Настройки' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Применить' })).toHaveCount(0);
@@ -84,7 +89,7 @@ test('main menu settings apply on a separate screen and persist after reload', {
   await expect(page.getByRole('button', { name: 'Настройки' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   await page.getByRole('button', { name: 'Настройки' }).click();
-  await expect(page.getByRole('combobox', { name: 'Стиль фишек' })).toHaveValue('emoji');
+  await expect(page.getByRole('combobox', { name: 'Стиль кофейных зёрен' })).toHaveValue('round-beans');
   await page.getByRole('button', { name: 'Назад' }).click();
   await expect(page.getByRole('heading', { name: 'Coffee Match' })).toBeVisible();
 });

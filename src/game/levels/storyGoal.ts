@@ -5,7 +5,8 @@ import type { Position } from '../logic/types';
 export type StoryText = Record<'en' | 'ru', string>;
 export type StoryIcon = ({ glyph: string } | { path: string }) & {
   color: string;
-  shape?: 'rounded-square';
+  ink?: string;
+  shape?: 'rounded-square' | 'none';
   round?: { color: string; ink: string; path: string };
 };
 
@@ -52,9 +53,10 @@ export function validGlyph(value: unknown): value is string {
 export function validStoryIcon(icon: StoryIcon): boolean {
   const validColor = (value: unknown) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
   const validPath = (value: unknown) =>
-    typeof value === 'string' && /^[MLQZ0-9. ,]+$/.test(value) && value.length <= 320;
+    typeof value === 'string' && /^[MLQZ0-9. ,]+$/.test(value) && value.length <= 600;
   return !!icon && validColor(icon.color) && ('path' in icon ? validPath(icon.path) : validGlyph(icon.glyph)) &&
-    (icon.shape === undefined || icon.shape === 'rounded-square') &&
+    (icon.ink === undefined || validColor(icon.ink)) &&
+    (icon.shape === undefined || icon.shape === 'rounded-square' || icon.shape === 'none') &&
     (icon.round === undefined || (!!icon.round && validColor(icon.round.color) &&
       validColor(icon.round.ink) && validPath(icon.round.path)));
 }
@@ -63,6 +65,7 @@ export function createStoryGoal(goal: StoryGoal, rows: number, cols: number, see
   let progress = 0;
   const health = new Map(goal.kind === 'columns' ? goal.columns.map(col => [col, goal.health] as const) : []);
   const colors = goal.kind === 'colors' ? goal.quotas.map(() => 0) : [];
+  const groupColors: number[] = [];
   const covered = new Map<number, boolean>();
   if (goal.kind === 'uncover') {
     const cells = Array.from({ length: goal.rows * cols }, (_, i) => (rows - goal.rows) * cols + i);
@@ -77,6 +80,7 @@ export function createStoryGoal(goal: StoryGoal, rows: number, cols: number, see
   }
   return {
     get progress() { return progress; },
+    get groupColors(): readonly number[] { return groupColors; },
     health, covered, colors,
     clear(removed: (Position & { color: number })[]) {
       const hits = new Set<number>();
@@ -84,6 +88,8 @@ export function createStoryGoal(goal: StoryGoal, rows: number, cols: number, see
       switch (goal.kind) {
         case 'groups':
           progress += Math.floor(removed.length / goal.size);
+          // Group goals have no power-ups, so a clear contains only one tile color.
+          while (groupColors.length < Math.min(progress, goal.count)) groupColors.push(removed[0].color);
           break;
         case 'columns':
           for (const { col } of removed) {

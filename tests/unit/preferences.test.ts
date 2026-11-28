@@ -3,7 +3,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 
 test('preferences survive reload, localize text and suppress disabled or hidden vibration', async () => {
-  const values = new Map<string, string>();
+  const values = new Map<string, string>([
+    ['coffee-preferences', JSON.stringify({ tileStyle: 'food', roundCampaignTiles: true })]
+  ]);
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value)
@@ -13,6 +15,7 @@ test('preferences survive reload, localize text and suppress disabled or hidden 
   const vibrate = vi.fn();
   vi.stubGlobal('navigator', { vibrate });
   let prefs = await import('../../src/ui/preferences');
+  expect(prefs.getPreferences().tileStyle).toBe('beans');
   prefs.vibrate('match');
   prefs.vibrate('loss');
   expect(vibrate.mock.calls).toEqual([[25], [[80, 50, 120]]]);
@@ -24,7 +27,7 @@ test('preferences survive reload, localize text and suppress disabled or hidden 
   vi.resetModules();
   prefs = await import('../../src/ui/preferences');
   expect(prefs.getPreferences()).toEqual({
-    language: 'ru', vibration: false, storyWithoutLives: true, tileStyle: 'beans', roundCampaignTiles: false
+    language: 'ru', vibration: false, storyWithoutLives: true, tileStyle: 'beans'
   });
   expect(prefs.t('Settings')).toBe('Настройки');
   expect(document.documentElement.lang).toBe('ru');

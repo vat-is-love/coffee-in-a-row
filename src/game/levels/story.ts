@@ -3,6 +3,7 @@ import story from '@game/levels/story.json';
 import shadySouls from '@game/levels/shady-souls.json';
 import { createFalling, fallingLevel, type FallingLevel } from '../logic/falling';
 import { goalTarget, validStoryIcon, type StoryGoal, type StoryIcon, type StoryText } from './storyGoal';
+import type { StoryRuleFactory } from './storyRule';
 
 const messageKeys = ['title', 'levelComplete', 'victory'] as const;
 export type StoryGrid = readonly (readonly number[])[];
@@ -41,6 +42,7 @@ export type StoryConfig = {
   messages: Record<'en' | 'ru', StoryMessages>;
   thirdStar?: string;
   withoutLives?: boolean;
+  rules?: Record<string, StoryRuleFactory>;
   levels: {
     board: { rows: number; cols: number; filledBottomRows: number };
     tileTypes: number;
@@ -56,8 +58,17 @@ export type StoryConfig = {
     goal?: StoryGoal;
     goalText?: StoryText;
     progressLabel?: StoryText;
+    secondaryProgressLabel?: StoryText;
+    noLivesGoalText?: StoryText;
     icons?: StoryIcon[];
     deliveryIcon?: StoryIcon;
+    rule?: string;
+    extraIcons?: Record<number, StoryIcon>;
+    tool?: { icon: StoryIcon; charges: number; label: StoryText; disabledWithoutLives?: boolean };
+    footerIcon?: StoryIcon;
+    ruleStar?: StoryText;
+    ruleLives?: boolean;
+    defeatText?: StoryText;
   }[];
 };
 
@@ -82,7 +93,7 @@ export function isStoryMode(mode: unknown): mode is StoryMode {
     typeof mode === 'string' && Object.prototype.hasOwnProperty.call(stories, mode);
 }
 
-export function loadStory({ levels, messages, thirdStar, withoutLives = false }: StoryConfig) {
+export function loadStory({ levels, messages, thirdStar, withoutLives = false, rules }: StoryConfig) {
   if (!Array.isArray(levels) || !levels.length) throw new RangeError('Story must contain at least one level');
   for (const language of ['en', 'ru'] as const) {
     if (messageKeys.some(key => {
@@ -90,7 +101,9 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false }:
       return typeof message !== 'string' || !message.trim();
     })) throw new RangeError(`Missing Story text for ${language}`);
   }
-  const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge }) => {
+  const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval,
+    delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge,
+    rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText }) => {
     const { rows, cols, filledBottomRows } = board;
     const target = goal ? goalTarget(goal, board, tileTypes) : targetItems ?? targetTiles;
     if (target === undefined || !Number.isSafeInteger(target) || target < 1 ||
@@ -103,7 +116,17 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false }:
         (deliveryIcon !== undefined && (!delivery || !validStoryIcon(deliveryIcon)))) {
       throw new RangeError('Invalid Story icons');
     }
-    for (const text of [goalText, progressLabel]) {
+    const createRule = rule && rules && Object.prototype.hasOwnProperty.call(rules, rule) ? rules[rule] : undefined;
+    if ((rule !== undefined && (typeof createRule !== 'function' || goal || delivery || buffs)) ||
+        (!createRule && (extraIcons || tool || footerIcon || ruleStar || defeatText || ruleLives || secondaryProgressLabel || noLivesGoalText)) ||
+        (ruleLives !== undefined && typeof ruleLives !== 'boolean') ||
+        (ruleStar && stageChallenge) ||
+        (extraIcons && !Object.entries(extraIcons).every(([id, icon]) =>
+          /^\d+$/.test(id) && Number(id) >= tileTypes && Number(id) <= 31 && validStoryIcon(icon))) ||
+        (tool && (!validStoryIcon(tool.icon) || !Number.isSafeInteger(tool.charges) || tool.charges < 1 || !tool.label ||
+          (tool.disabledWithoutLives !== undefined && typeof tool.disabledWithoutLives !== 'boolean'))) ||
+        (footerIcon && !validStoryIcon(footerIcon))) throw new RangeError('Invalid Story rule configuration');
+    for (const text of [goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, ruleStar, defeatText, tool?.label]) {
       if (text !== undefined && (!(typeof text?.en === 'string' && text.en.trim()) ||
           !(typeof text?.ru === 'string' && text.ru.trim()))) throw new RangeError('Invalid Story goal text');
     }
@@ -127,8 +150,11 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false }:
       buffs
     };
     createFalling(0, level);
-    return { level, target, briefing, goal, goalText, progressLabel, icons, deliveryIcon,
-      thirdStar: getThirdStarChallenge(stageChallenge ?? thirdStar) };
+    const challenge: StoryChallenge | undefined = ruleStar
+      ? { hint: ruleStar, qualifies: (_grid, progress) => progress === 0 }
+      : getThirdStarChallenge(stageChallenge ?? thirdStar);
+    return { level, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, deliveryIcon,
+      createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge };
   });
   return { stages, messages, withoutLives };
 }

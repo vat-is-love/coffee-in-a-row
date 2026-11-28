@@ -11,8 +11,11 @@ export async function openStoryMap(page: Page, story: RegExp) {
 }
 
 export async function beginStoryLevel(page: Page, level: number) {
-  await page.getByRole('dialog', { name: `Level ${level}`, exact: true }).getByRole('button', { name: /^(Start level|Next)$/ }).click();
-  await page.waitForFunction("window.__GAME__?.scene.isActive('FallingScene')");
+  const briefing = page.getByRole('dialog', { name: `Level ${level}`, exact: true });
+  await briefing.getByRole('button', { name: /^(Start level|Next)$/ }).click();
+  await briefing.waitFor({ state: 'hidden' });
+  await page.waitForFunction(`window.__GAME__?.scene.isActive('FallingScene') &&
+    window.__GAME__.scene.getScene('FallingScene').levelIndex === ${level - 1}`);
 }
 
 export async function openGameSettings(page: Page) {

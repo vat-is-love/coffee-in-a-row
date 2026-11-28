@@ -26,7 +26,7 @@ test('a promo code unlocks a hidden story and survives a reload', { tag: ['@pref
   await code.fill('  B0783D914560EE2A1B64B1DAB15F375B  ');
   await page.getByRole('button', { name: 'Redeem' }).click();
   await expect(status).toHaveText('Campaign unlocked.');
-  await expect(style).toHaveValue('current');
+  await expect(style).toHaveCount(0);
   await expect(code).toBeEmpty();
   expect(downloads).toEqual(['', '']);
 
@@ -46,38 +46,26 @@ test('a promo code unlocks a hidden story and survives a reload', { tag: ['@pref
   expect(downloads).toEqual(['', '', '']);
 });
 
-test('campaign tile style switches during a level and persists after reload', { tag: ['@story', '@preferences'] }, async ({ page }) => {
+test('campaign silhouettes are fixed independently of the bean style', { tag: ['@story', '@preferences'] }, async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('coffee-preferences', localStorage.getItem('coffee-preferences') ??
-      JSON.stringify({ language: 'en', campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b' }));
+      JSON.stringify({ language: 'en', campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b', roundCampaignTiles: false }));
   });
   await page.goto('/');
   await openStoryMap(page, /^Promo test campaign/);
   await page.getByRole('button', { name: 'Level 1', exact: true }).click();
   await beginStoryLevel(page, 1);
-  const iconPixel = (x: number, y: number) => page.evaluate(
-    `Array.from(window.__GAME__.textures.get('stage-icon-0').context.getImageData(${x}, ${y}, 1, 1).data)`
+  const iconPixel = (x: number, y: number, index = 0) => page.evaluate(
+    `Array.from(window.__GAME__.textures.get('stage-icon-${index}').context.getImageData(${x}, ${y}, 1, 1).data)`
   );
-  expect(await iconPixel(32, 12)).toEqual([255, 255, 255, 255]);
-  await openGameSettings(page);
-  const style = page.getByRole('combobox', { name: 'Campaign tile style' });
-  await expect(style).toHaveValue('current');
-  await style.selectOption('round');
   expect(await iconPixel(32, 12)).toEqual([255, 255, 0, 255]);
   expect(await iconPixel(32, 5)).toEqual([0, 0, 0, 255]);
   expect(await iconPixel(32, 32)).toEqual([0, 0, 0, 255]);
   expect(await iconPixel(7, 7)).toEqual([0, 0, 0, 0]);
-  await style.selectOption('current');
-  expect(await iconPixel(32, 12)).toEqual([255, 255, 255, 255]);
-  await style.selectOption('round');
-  await page.reload();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(style).toHaveValue('round');
-  await expect(page.getByRole('combobox', { name: 'Tile style', exact: true })).toHaveValue('beans');
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await openStoryMap(page, /^Promo test campaign/);
-  await page.getByRole('button', { name: 'Level 1', exact: true }).click();
-  await beginStoryLevel(page, 1);
+  expect(await iconPixel(32, 12, 1)).toEqual([0, 255, 255, 255]);
+  await openGameSettings(page);
+  await expect(page.getByRole('combobox', { name: 'Campaign tile style' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Coffee bean style' }).selectOption('round-beans');
   expect(await iconPixel(32, 12)).toEqual([255, 255, 0, 255]);
 });
 
@@ -110,6 +98,55 @@ test('resetting an unlocked campaign clears only its progress and stars', { tag:
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('coffee-preferences')!));
   expect(saved).toMatchObject(retained);
   expect(Object.keys(saved).filter(key => key.startsWith('restrictedStory'))).toEqual([]);
+});
+
+test('group goal circles become miniatures of the cleared tiles', { tag: '@story' }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    localStorage.setItem('coffee-preferences', JSON.stringify({
+      language: 'en', campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b'
+    }));
+  });
+  await page.goto('/');
+  await openStoryMap(page, /^Promo test campaign/);
+  await page.getByRole('button', { name: 'Level 1', exact: true }).click();
+  await beginStoryLevel(page, 1);
+
+  const scene = "window.__GAME__.scene.getScene('FallingScene')";
+  const markers = () => page.evaluate(`${scene}.groupMarkers.map(({ empty, tile }) =>
+    empty.visible && !tile.visible ? 'empty' : !empty.visible && tile.visible ? tile.texture.key : 'invalid')`);
+  const clearGroup = async (size: number, color: number) => {
+    await page.evaluate(`
+      ${scene}.state.grid.forEach(row => row.fill(-1));
+      ${scene}.state.grid.at(-1).fill(${color}, 0, ${size});
+      ${scene}.renderBoard();
+      ${scene}.selected = { row: ${scene}.level.board.rows - 1, col: 0 };
+      ${scene}.remaining = 5000;
+    `);
+    const score = await page.evaluate(`${scene}.state.score`);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(`${scene}.state.score > ${score} && !${scene}.isProcessing`);
+  };
+
+  expect(await markers()).toEqual(Array(4).fill('empty'));
+  expect(await page.evaluate(`${scene}.scoreText.text`)).toBe('');
+  await clearGroup(2, 1);
+  await clearGroup(2, 1);
+  expect(await markers()).toEqual(Array(4).fill('empty'));
+  await clearGroup(6, 1);
+  expect(await markers()).toEqual(['stage-icon-1', 'stage-icon-1', 'empty', 'empty']);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.waitForFunction(`${scene}.scale.width === 360`);
+  expect(await markers()).toEqual(['stage-icon-1', 'stage-icon-1', 'empty', 'empty']);
+  await clearGroup(3, 0);
+  expect(await markers()).toEqual(['stage-icon-1', 'stage-icon-1', 'stage-icon-0', 'empty']);
+  await clearGroup(6, 2);
+  const result = page.getByRole('dialog', { name: 'Stage cleared' });
+  await expect(result).toBeVisible();
+  expect(await markers()).toEqual(['stage-icon-1', 'stage-icon-1', 'stage-icon-0', 'stage-icon-2']);
+  await result.getByRole('button', { name: 'Replay', exact: true }).click();
+  await expect.poll(markers).toEqual(Array(4).fill('empty'));
 });
 
 test('story stages mark critical targets, award stars, schedule items, and recruit from cleared groups', { tag: '@story' }, async ({ page }) => {
@@ -230,6 +267,54 @@ test('story stages mark critical targets, award stars, schedule items, and recru
   await selectAndClear(3, 2);
   await page.waitForFunction(`${scene}.state.grid[3][2] === 10 && !${scene}.isProcessing`);
   await selectAndClear(3, 1);
-  await expect(page.getByRole('dialog', { name: 'Story cleared' })).toBeVisible();
+  await expect(result).toBeVisible();
   expect(await page.evaluate(`[${scene}.storyProgress, ${scene}.state.grid.flat().includes(10)]`)).toEqual([2, false]);
+});
+
+test('a packaged story rule can spend a tool charge on a single tile', { tag: '@story' }, async ({ page }, testInfo) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('coffee-preferences', JSON.stringify({
+      language: 'en', campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b', restrictedStoryCheckpoint: 4
+    }));
+  });
+  await page.goto('/');
+  await openStoryMap(page, /^Promo test campaign/);
+  await page.getByRole('button', { name: 'Level 5', exact: true }).click();
+  await beginStoryLevel(page, 5);
+  const scene = "window.__GAME__.scene.getScene('FallingScene')";
+  const canvas = page.locator('canvas');
+  const location = async (x: number, y: number) => await page.evaluate(`(() => {
+    const { x, y, scaleX } = ${scene}.boardContainer;
+    return { x: x + ${x} * scaleX, y: y + ${y} * scaleX };
+  })()`);
+  const select = async (x: number, y: number) => {
+    const position = await location(x, y);
+    if (testInfo.project.use.hasTouch) await canvas.tap({ position });
+    else await canvas.click({ position });
+  };
+  await select(128, 293);
+  await expect.poll(() => page.evaluate(`${scene}.statusText.text`)).toBe('Select a marker');
+  await select(32, 32);
+  expect(await page.evaluate(`${scene}.toolCharges`)).toBe(1);
+  await select(96, 96);
+  const result = page.getByRole('dialog', { name: 'Story cleared' });
+  await expect(result).toBeVisible();
+  await expect(result.getByRole('img', { name: 'Stars: 2/3' })).toBeVisible();
+  expect(await page.evaluate(`${scene}.toolCharges`)).toBe(0);
+});
+
+test('a packaged story tool can be disabled in the no-lives setting', { tag: '@story' }, async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('coffee-preferences', JSON.stringify({
+      language: 'en', campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b', restrictedStoryCheckpoint: 4,
+      storyWithoutLives: true
+    }));
+  });
+  await page.goto('/');
+  await openStoryMap(page, /^Promo test campaign/);
+  await page.getByRole('button', { name: 'Level 5', exact: true }).click();
+  await beginStoryLevel(page, 5);
+  await page.keyboard.press('r');
+  const scene = "window.__GAME__.scene.getScene('FallingScene')";
+  expect(await page.evaluate(`[${scene}.toolCharges, ${scene}.toolArmed, !!${scene}.toolIcon]`)).toEqual([0, false, false]);
 });

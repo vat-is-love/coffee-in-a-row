@@ -11,6 +11,57 @@ async function startFalling(page: Page) {
 }
 const falling = `(window.__GAME__.scene.getScene('FallingScene'))`;
 
+test('danger arrows point inward at each occupied warning row', { tag: '@falling' }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await startFalling(page);
+  const warning = (top: boolean, second: boolean) => page.evaluate(`(() => {
+    const scene = ${falling};
+    const board = scene.boardContainer;
+    const graphics = scene.danger;
+    const { fillTriangle, fillRect } = graphics;
+    const arrows = [];
+    const highlights = [];
+    graphics.fillTriangle = (...points) => {
+      arrows.push(points);
+      return fillTriangle.apply(graphics, points);
+    };
+    graphics.fillRect = (...rect) => {
+      highlights.push(rect);
+      return fillRect.apply(graphics, rect);
+    };
+    try {
+      scene.state.grid.slice(0, 2).forEach((row, i) => {
+        row.fill(-1);
+        if ([${top}, ${second}][i]) row[0] = 0;
+      });
+      scene.renderBoard();
+      scene.updateHUD();
+      return {
+        arrows, highlights, width: scene.boardWidth,
+        inView: arrows.every(([x]) => {
+          const screenX = board.x + x * board.scaleX;
+          return screenX >= 0 && screenX <= scene.scale.width;
+        })
+      };
+    } finally {
+      Object.assign(graphics, { fillTriangle, fillRect });
+    }
+  })()`);
+  const pair = (y: number, width: number) => [
+    [-18, y - 7, -18, y + 7, -5, y],
+    [width + 18, y - 7, width + 18, y + 7, width + 5, y]
+  ];
+  const second = await warning(false, true);
+  expect(second.arrows).toEqual(pair(96, second.width));
+  expect(second.highlights).toEqual([[0, 0, second.width, 128]]);
+  const both = await warning(true, true);
+  expect(both.arrows).toEqual([...pair(32, both.width), ...pair(96, both.width)]);
+  expect(both.highlights).toEqual(second.highlights);
+  expect(both.inView).toBe(true);
+  expect((await warning(true, false)).arrows).toEqual(pair(32, both.width));
+  expect(await warning(false, false)).toMatchObject({ arrows: [], highlights: [] });
+});
+
 test('Zen Mode restores lives after twenty rows and keeps separate rankings', { tag: '@falling' }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {

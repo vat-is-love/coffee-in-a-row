@@ -9,10 +9,10 @@
       "tileTypes": 3,
       "rowIntervalMs": 5000,
       "removalDurationMs": 350,
-      "targetTiles": 8,
+      "goal": { "kind": "groups", "size": 3, "count": 4 },
       "icons": [
-        { "glyph": "a", "color": "#FFFFFF", "round": { "color": "#FFFF00", "ink": "#000000", "path": "M20 20 L44 20 L44 44 L20 44 Z" } },
-        { "glyph": "b", "color": "#AAAAAA" },
+        { "color": "#FFFF00", "ink": "#000000", "path": "M20 20 L44 20 L44 44 L20 44 Z" },
+        { "glyph": "b", "color": "#AAAAAA", "round": { "color": "#00FFFF", "ink": "#000000", "path": "M20 20 L44 20 L44 44 L20 44 Z" } },
         { "glyph": "c", "color": "#777777" }
       ]
     },
@@ -41,6 +41,23 @@
       "rowIntervalMs": 6000,
       "removalDurationMs": 150,
       "goal": { "kind": "recruits", "count": 2, "icon": { "glyph": "K", "color": "#307CD2" } }
+    },
+    {
+      "board": { "rows": 4, "cols": 4, "filledBottomRows": 4 },
+      "tileTypes": 3,
+      "rowIntervalMs": 5000,
+      "removalDurationMs": 150,
+      "refillAfterRemoval": true,
+      "targetTiles": 1,
+      "rule": "marker",
+      "extraIcons": { "10": { "glyph": "M", "color": "#89BBFF" } },
+      "tool": {
+        "icon": { "glyph": "X", "color": "#FFFF00" },
+        "charges": 1,
+        "disabledWithoutLives": true,
+        "label": { "en": "Select a marker", "ru": "Выберите метку" }
+      },
+      "ruleStar": { "en": "Save the tool", "ru": "Сохраните инструмент" }
     }
   ]
 }

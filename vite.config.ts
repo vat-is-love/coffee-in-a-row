@@ -8,7 +8,14 @@ function encryptBonusStory(source: string, code: string): Buffer {
   if (!promoCodePattern.test(code)) throw Error('COFFEE_CAMPAIGN_PROMO_CODE must be a random 32-character hexadecimal code');
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-128-gcm', Buffer.from(code, 'hex'), iv);
-  return Buffer.concat([iv, cipher.update(readFileSync(source)), cipher.final(), cipher.getAuthTag()]);
+  const rules = source.replace(/\.json$/, '-rules.mjs');
+  const json = readFileSync(source, 'utf8');
+  const story = JSON.parse(json) as { levels: { rule?: string }[] };
+  if (story.levels.some(level => level.rule) && !existsSync(rules)) throw Error('Missing restricted campaign rules.');
+  const payload = existsSync(rules)
+    ? JSON.stringify({ story, source: readFileSync(rules, 'utf8') })
+    : json;
+  return Buffer.concat([iv, cipher.update(payload), cipher.final(), cipher.getAuthTag()]);
 }
 
 const levelsDir = path.resolve(process.env.COFFEE_LEVELS_DIR || '../coffee-levels/publish');
