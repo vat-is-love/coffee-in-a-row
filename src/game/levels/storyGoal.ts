@@ -1,14 +1,20 @@
+import { RECRUIT_TILE } from '../logic/falling';
 import { SeededRNG } from '../logic/rng';
 import type { Position } from '../logic/types';
 
 export type StoryText = Record<'en' | 'ru', string>;
-export type StoryIcon = ({ glyph: string } | { path: string }) & { color: string };
+export type StoryIcon = ({ glyph: string } | { path: string }) & {
+  color: string;
+  shape?: 'rounded-square';
+  round?: { color: string; ink: string; path: string };
+};
 
 export type StoryGoal =
   | { kind: 'groups'; size: number; count: number }
   | { kind: 'columns'; columns: number[]; health: number; glyph: string }
   | { kind: 'uncover'; rows: number; hiddenRows?: number; count: number; glyph: string }
-  | { kind: 'colors'; quotas: number[]; reward: StoryIcon };
+  | { kind: 'colors'; quotas: number[]; reward: StoryIcon }
+  | { kind: 'recruits'; count: number; icon: StoryIcon };
 
 export function goalTarget(goal: StoryGoal, { rows, cols }: { rows: number; cols: number }, tileTypes: number): number {
   const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
@@ -31,6 +37,10 @@ export function goalTarget(goal: StoryGoal, { rows, cols }: { rows: number; cols
     case 'colors':
       if (Array.isArray(goal.quotas) && goal.quotas.length === tileTypes && goal.quotas.every(positive) &&
           validStoryIcon(goal.reward)) return goal.quotas.length;
+      break;
+    case 'recruits':
+      if (positive(goal.count) && validStoryIcon(goal.icon)) return goal.count;
+      break;
   }
   throw new RangeError('Invalid Story goal');
 }
@@ -40,9 +50,13 @@ export function validGlyph(value: unknown): value is string {
 }
 
 export function validStoryIcon(icon: StoryIcon): boolean {
-  return !!icon && /^#[0-9a-f]{6}$/i.test(icon.color) && ('path' in icon
-    ? typeof icon.path === 'string' && /^[MLQZ0-9. ,]+$/.test(icon.path) && icon.path.length <= 320
-    : validGlyph(icon.glyph));
+  const validColor = (value: unknown) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+  const validPath = (value: unknown) =>
+    typeof value === 'string' && /^[MLQZ0-9. ,]+$/.test(value) && value.length <= 320;
+  return !!icon && validColor(icon.color) && ('path' in icon ? validPath(icon.path) : validGlyph(icon.glyph)) &&
+    (icon.shape === undefined || icon.shape === 'rounded-square') &&
+    (icon.round === undefined || (!!icon.round && validColor(icon.round.color) &&
+      validColor(icon.round.ink) && validPath(icon.round.path)));
 }
 
 export function createStoryGoal(goal: StoryGoal, rows: number, cols: number, seed: number) {
@@ -94,6 +108,9 @@ export function createStoryGoal(goal: StoryGoal, rows: number, cols: number, see
             colors[color]++;
             if (colors[color] === goal.quotas[color]) progress++;
           }
+          break;
+        case 'recruits':
+          progress += removed.filter(({ color }) => color === RECRUIT_TILE).length;
           break;
       }
       return { hits, found };

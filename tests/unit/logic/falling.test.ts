@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createFalling, clearAt, addFallingRow, recoverOverflow, fallingLevel, findGroup, findRemoval, rowInterval, BOMB_ITEM, COLUMN_CLEAR_ITEM, ROW_CLEAR_ITEM, STORY_ITEM, turnDuration, type FallingLevel, type FallingState } from '../../../src/game/logic/falling';
+import { createFalling, clearAt, addFallingRow, recoverOverflow, fallingLevel, findGroup, findRemoval, rowInterval, BOMB_ITEM, COLUMN_CLEAR_ITEM, ROW_CLEAR_ITEM, STORY_ITEM, RECRUIT_TILE, turnDuration, type FallingLevel, type FallingState } from '../../../src/game/logic/falling';
 
 const testLevel: FallingLevel = {
   ...fallingLevel,
@@ -17,6 +17,75 @@ function empty(): FallingState {
 const count = (state: FallingState) => state.grid.flat().filter(n => n >= 0).length;
 
 describe('Falling rows', () => {
+  it('refills emptied columns in place, including cells opened by a delivered item', () => {
+    const level: FallingLevel = {
+      ...testLevel,
+      board: { rows: 3, cols: 3, tileTypes: 4, initial: { kind: 'generated', filledBottomRows: 3, emptyTopRows: 0 } },
+      incomingRows: { ...testLevel.incomingRows, tilesPerRow: 3 },
+      refillAfterRemoval: true,
+      delivery: { firstRow: 1, everyRows: 2 }
+    };
+    const initial = createFalling(42, level);
+    expect(count(initial)).toBe(9);
+    expect(initial.nextRow).toEqual([]);
+    const state = { ...initial, grid: [[0, STORY_ITEM, 1], [0, 2, 1], [0, 2, 3]] };
+    const result = clearAt(state, { row: 2, col: 0 }, level);
+    expect(result.refills).toHaveLength(3);
+    expect(result.refills[0]).toEqual({ from: { row: -3, col: 0 }, to: { row: 0, col: 0 } });
+    expect(result.state.grid.map(row => row.slice(1))).toEqual([[STORY_ITEM, 1], [2, 1], [2, 3]]);
+    const delivered = clearAt(state, { row: 2, col: 1 }, level, true);
+    expect(delivered.deliveries).toEqual([{ from: { row: 0, col: 1 }, to: { row: 2, col: 1 } }]);
+    expect(delivered.state.delivered).toBe(1);
+    expect(delivered.state.grid[0][1]).toBe(STORY_ITEM);
+    expect(count(delivered.state)).toBe(9);
+  });
+
+  it('replaces a settled top tile on the fourth and fourteenth successful clears', () => {
+    const level: FallingLevel = {
+      ...testLevel,
+      board: { ...testLevel.board, initial: { kind: 'generated', filledBottomRows: 8, emptyTopRows: 0 } },
+      refillAfterRemoval: true,
+      delivery: { firstClear: 4, everyClears: 10 },
+      deliveryLimit: 2
+    };
+    let state = createFalling(42, level);
+    const appearances = [];
+    let replacedOutsideClear = false;
+    for (let turn = 1; turn <= 24; turn++) {
+      const grid = Array.from({ length: 8 }, (_, row) => Array.from({ length: 8 }, (_, col) => (row + col) % 4));
+      grid[7][1] = grid[7][0];
+      state = { ...state, grid };
+      expect(clearAt(state, { row: 0, col: 0 }, level).state).toBe(state);
+      const result = clearAt(state, { row: 7, col: 0 }, level);
+      if (result.replacement) {
+        const { row, col, previous } = result.replacement;
+        expect(row).toBe(0);
+        expect(previous).toBeLessThan(STORY_ITEM);
+        expect(result.state.grid[0][col]).toBe(STORY_ITEM);
+        if (col > 1) replacedOutsideClear = true;
+        appearances.push(turn);
+      }
+      state = result.state;
+    }
+    expect(appearances).toEqual([4, 14]);
+    expect(replacedOutsideClear).toBe(true);
+  });
+
+  it('creates a recruit at the chosen cell, settles it, and clears recruits only in groups', () => {
+    const level = { ...testLevel, recruitOnClear: true };
+    const state = empty();
+    state.grid[6][3] = state.grid[7][3] = 1;
+    state.grid[7][4] = RECRUIT_TILE;
+    const result = clearAt(state, { row: 6, col: 3 }, level);
+    expect(result.recruit?.from).toEqual({ row: 6, col: 3 });
+    expect(result.recruit?.to.row).toBe(7);
+    expect(result.state.delivered).toBe(0);
+    const cleared = clearAt(result.state, result.recruit!.to, level);
+    expect(cleared.removed).toHaveLength(2);
+    expect(cleared.recruit).toBeUndefined();
+    expect(count(cleared.state)).toBe(0);
+  });
+
   it('lowers the columns in the top two rows and delivers only cups pushed off the board', () => {
     const state = empty();
     state.grid.forEach((row, index) => {

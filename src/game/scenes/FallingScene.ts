@@ -4,8 +4,8 @@ import { createBoardCursor, createBoardSurface, showBoardCursor } from '../rende
 import { createHud, openGameMenu } from '../render/hud';
 import { createStoryLives, renderStoryLives, rowsPerLife, storyLives } from '../render/storyLives';
 import { getPreferences, saveStoryCheckpoint, t, vibrate } from '../../ui/preferences';
-import { Scene, GameObjects, Input } from 'phaser';
-import { fallingLevel, createFalling, clearAt, findRemoval, addFallingRow, recoverOverflow, rowInterval, ROW_CLEAR_ITEM, COLUMN_CLEAR_ITEM, BOMB_ITEM, STORY_ITEM, BUFF_TILES, turnDuration, type FallingLevel, type FallingState } from '../logic/falling';
+import { Scene, GameObjects, Input, type Textures } from 'phaser';
+import { fallingLevel, createFalling, clearAt, findRemoval, addFallingRow, recoverOverflow, rowInterval, ROW_CLEAR_ITEM, COLUMN_CLEAR_ITEM, BOMB_ITEM, STORY_ITEM, RECRUIT_TILE, BUFF_TILES, turnDuration, type FallingLevel, type FallingState } from '../logic/falling';
 import { getStoryConfig, isStoryMode, loadStory, storyTitle, type StoryChallenge, type StoryChallengeEvent } from '../levels/story';
 import type { Position } from '../logic/types';
 import { showFallingLeaderboard } from '../../ui/fallingLeaderboard';
@@ -13,10 +13,9 @@ import { showStoryIntro } from '../../ui/storyIntro';
 import { showStoryResult } from '../../ui/storyResult';
 import { storyStarHelpButton } from '../../ui/storyStarHelp';
 import { createStoryGoal, type StoryIcon } from '../levels/storyGoal';
-import { addStoryIcon } from '../render/storyIcons';
+import { drawStoryIcon } from '../render/storyIcons';
 
 type TileView = Position & { sprite: GameObjects.Image };
-const columnTargetY = -116;
 const previewHoldMs = 150;
 const maxLifeCharge = storyLives * rowsPerLife;
 const powerUps = new Map((Object.keys(BUFF_TILES) as (keyof typeof BUFF_TILES)[])
@@ -67,7 +66,7 @@ export class FallingScene extends Scene {
   private goal?: ReturnType<typeof createStoryGoal>;
   private goalOverlay?: GameObjects.Graphics;
   private columnTargets = new Map<number, GameObjects.Text>();
-  private storyIconKeys = new Map<number, string>();
+  private storyIcons = new Map<number, { texture: Textures.CanvasTexture; icon: StoryIcon }>();
   private colorCounters: { text: GameObjects.Text; reward: GameObjects.Image }[] = [];
 
   get roundRules() {
@@ -82,8 +81,16 @@ export class FallingScene extends Scene {
     return !!stage && this.storyProgress >= stage.target && (!this.requiresBuff || this.buffUsed);
   }
   private get previewHold() { return this.level.incomingRows.previewNextRow ? previewHoldMs : 0; }
+  private get refillItemRemaining() {
+    const { refillAfterRemoval, delivery } = this.level;
+    const spawned = this.state.refillItemsSpawned ?? 0;
+    if (!refillAfterRemoval || !delivery || !('firstRow' in delivery) || spawned >= (this.storyStage?.target ?? 0)) return Infinity;
+    const interval = rowInterval(0, this.level) + previewHoldMs;
+    return (delivery.firstRow + spawned * delivery.everyRows) * interval - this.elapsed;
+  }
   private get boardWidth() { return this.level.board.cols * 64; }
   private get boardHeight() { return this.level.board.rows * 64; }
+  private get columnTargetY() { return this.level.incomingRows.previewNextRow ? -116 : -42; }
 
   constructor() { super({ key: 'FallingScene' }); }
 
@@ -104,15 +111,17 @@ export class FallingScene extends Scene {
       window.CoffeeRecovery?.fail('invalid-falling-level');
       return;
     }
-    this.remaining = rowInterval(0, this.level) + this.previewHold;
+    this.remaining = this.level.refillAfterRemoval ? Infinity : rowInterval(0, this.level) + this.previewHold;
     this.previewRow = [...this.state.nextRow];
+    this.preview = [];
+    this.previewContainer?.destroy();
     this.droppingRow = false;
     this.isProcessing = this.briefingOpen = this.gameOver = false;
     this.cleared = 0;
     this.buffUsed = false;
     this.challengeProgress = 0;
     const storyWithoutLives = !!this.storyStage && (this.story?.withoutLives === true || getPreferences().storyWithoutLives);
-    this.hasLives = mode === 'zen' || (!!this.storyStage && !storyWithoutLives);
+    this.hasLives = !this.level.refillAfterRemoval && (mode === 'zen' || (!!this.storyStage && !storyWithoutLives));
     this.lifeCharge = this.displayedLifeCharge = this.hasLives ? maxLifeCharge : 0;
     this.lifeLost = false;
     this.activeChallenge = isStoryMode(mode)
@@ -151,6 +160,7 @@ export class FallingScene extends Scene {
     this.input.keyboard?.on('keydown', this.keyDown, this);
     this.scale.on('resize', this.layout, this);
     this.game.events.on('language-changed', this.layout, this);
+    if (mode === 'bonus-story') this.game.events.on('campaign-tile-style-changed', this.drawStoryIcons, this);
     const hideGroups = () => {
       this.showGroup(null);
       showBoardCursor(this.boardContainer, this.cursor, null);
@@ -164,13 +174,14 @@ export class FallingScene extends Scene {
       this.settlingPreview = null;
       this.pendingTile = null;
       this.removingTiles.clear();
-      for (const key of this.storyIconKeys.values()) this.textures.remove(key);
-      this.storyIconKeys.clear();
+      for (const { texture } of this.storyIcons.values()) this.textures.remove(texture);
+      this.storyIcons.clear();
       this.input.off('pointerup', this.click, this);
       this.input.off('pointermove', this.hover, this);
       this.input.keyboard?.off('keydown', this.keyDown, this);
       this.scale.off('resize', this.layout, this);
       this.game.events.off('language-changed', this.layout, this);
+      this.game.events.off('campaign-tile-style-changed', this.drawStoryIcons, this);
     });
     const stage = this.storyStage;
     if (stage && isStoryMode(mode) && !skipBriefing) {
@@ -218,20 +229,26 @@ export class FallingScene extends Scene {
   }
 
   private tileTexture(color: number): string {
-    return this.storyIconKeys.get(color) ?? `tile-${color}`;
+    return this.storyIcons.get(color)?.texture.key ?? `tile-${color}`;
   }
 
   private createStoryIcons(): void {
     const stage = this.storyStage;
     const add = (icon: StoryIcon | undefined, index: number) => {
       if (!icon) return;
-      const key = `stage-icon-${index}`;
-      addStoryIcon(this.textures, key, icon);
-      this.storyIconKeys.set(index, key);
+      const texture = this.textures.createCanvas(`stage-icon-${index}`, 64, 64)!;
+      this.storyIcons.set(index, { texture, icon });
     };
     stage?.icons?.forEach(add);
     add(stage?.deliveryIcon, STORY_ITEM);
     if (stage?.goal?.kind === 'colors') add(stage.goal.reward, -1);
+    if (stage?.goal?.kind === 'recruits') add(stage.goal.icon, RECRUIT_TILE);
+    this.drawStoryIcons();
+  }
+
+  private drawStoryIcons(): void {
+    const useRound = this.registry.get('gameMode') === 'bonus-story' && getPreferences().roundCampaignTiles;
+    for (const { texture, icon } of this.storyIcons.values()) drawStoryIcon(texture, icon, useRound);
   }
 
   private createGoalOverlay(): void {
@@ -243,7 +260,7 @@ export class FallingScene extends Scene {
     this.boardContainer.add(this.goalOverlay);
     if (config.kind === 'columns') {
       for (const col of config.columns) {
-        const target = this.add.text(col * 64 + 32, columnTargetY, config.glyph, { fontSize: '30px' }).setOrigin(0.5);
+        const target = this.add.text(col * 64 + 32, this.columnTargetY, config.glyph, { fontSize: '30px' }).setOrigin(0.5);
         this.columnTargets.set(col, target);
         this.boardContainer.add(target);
       }
@@ -262,8 +279,13 @@ export class FallingScene extends Scene {
         this.columnTargets.get(col)?.setVisible(hp > 0);
         if (!hp) continue;
         const x = col * 64 + 10;
-        overlay.fillStyle(0x4b2835).fillRoundedRect(x, columnTargetY + 18, 44, 5, 2);
-        overlay.fillStyle(0x9cdf78).fillRoundedRect(x, columnTargetY + 18, 44 * hp / config.health, 5, 2);
+        const y = this.columnTargetY + 18;
+        if (hp === 1) {
+          overlay.lineStyle(2, 0xff525d).strokeRoundedRect(x, y, 44, 5, 2.5);
+        } else {
+          overlay.fillStyle(0x4b2835).fillRoundedRect(x, y, 44, 5, 2);
+          overlay.fillStyle(0x9cdf78).fillRoundedRect(x, y, 44 * hp / config.health, 5, 2);
+        }
       }
     } else if (config?.kind === 'uncover') {
       const { cols } = this.level.board;
@@ -382,9 +404,15 @@ export class FallingScene extends Scene {
       ? `${label}: ${displayedProgress} / ${stage.target}${buffProgress}`
       : `${t('Score')}: ${this.state.score} · ${t('Rows')}: ${this.state.rowsAdded}`;
     this.scoreText.setText(this.colorCounters.length ? '' : score);
-    this.timerText.setText(stage && this.gameOver ? '' : `${t('Next row')}: ${(this.remaining / 1000).toFixed(1)}s`);
+    const refill = this.level.refillAfterRemoval;
+    const itemRemaining = this.refillItemRemaining;
+    const timer = refill
+      ? itemRemaining === Infinity ? '' : itemRemaining <= 0 ? t('Item ready for the next refill') :
+        `${t('Next item')}: ${(itemRemaining / 1000).toFixed(1)}s`
+      : `${t('Next row')}: ${(this.remaining / 1000).toFixed(1)}s`;
+    this.timerText.setText(stage && this.gameOver ? '' : timer);
     const [top, second] = this.state.grid;
-    const danger = top.some(color => color >= 0) || second.some(color => color >= 0);
+    const danger = !refill && (top.some(color => color >= 0) || second.some(color => color >= 0));
     this.danger.clear();
     if (danger) this.danger.fillStyle(0xe74c3c, 0.12 + Math.sin(this.elapsed / 300) * 0.04).fillRect(0, 0, this.boardWidth, 128);
     this.timerText.setColor(danger || this.remaining < 2000 ? '#ffb49f' : '#f5f0e8');
@@ -392,7 +420,7 @@ export class FallingScene extends Scene {
     const hint = this.level.delivery ? 'Clear tiles beneath items to deliver them' :
       buffs?.includes('bomb') ? 'Lightning clears lines · Bombs clear nearby tiles' :
       buffs?.includes('vertical') ? 'Tap lightning to clear its row or column' :
-      buffs ? 'Tap the lightning tile to clear its row' : 'Tap groups of 2+ · Empty columns move to center';
+      buffs ? 'Tap the lightning tile to clear its row' : refill ? 'Tap groups of 2+' : 'Tap groups of 2+ · Empty columns move to center';
     this.statusText.setText(this.storyGoalReached ? '' : this.gameOver ? t('Board full · Restart to try again') : this.isProcessing ? t('Settling…') : danger ? t('Nearly full! Clear space for the next row') : t(hint));
   }
 
@@ -416,7 +444,9 @@ export class FallingScene extends Scene {
     if (this.gameOver) return;
     if (this.isProcessing) {
       // Follow the visible tile through gravity and column centering, not its old cell.
-      this.pendingTile = this.board.flat().find(tile => tile && tile.sprite.active
+      const board = this.level.refillAfterRemoval || this.level.recruitOnClear
+        ? this.settlingPreview?.board ?? this.board : this.board;
+      this.pendingTile = board.flat().find(tile => tile && tile.sprite.active
         && !this.removingTiles.has(tile)
         && Math.abs(tile.sprite.x - x) <= 32 && Math.abs(tile.sprite.y - y) <= 32) ?? null;
       this.drawPendingOutline();
@@ -515,6 +545,16 @@ export class FallingScene extends Scene {
     return new Promise(resolve => this.tweens.add({ targets, ...values, duration: this.reducedMotion ? 1 : duration, ease: 'Cubic.easeOut', onComplete: () => resolve() }));
   }
 
+  private async flipTile(view: TileView, color: number, onFlip?: () => void): Promise<void> {
+    const flip = () => {
+      if (this.pendingTile === view) this.pendingTile = null;
+      view.sprite.setTexture(this.tileTexture(color));
+      onFlip?.();
+    };
+    if (this.reducedMotion) flip();
+    else await this.animate([view.sprite], { scaleX: 0, yoyo: true, onYoyo: flip }, 100);
+  }
+
   private spinAway(targets: GameObjects.Image[], duration: number): Promise<void> {
     if (this.reducedMotion) return this.animate(targets, { alpha: 0 }, 1);
     return new Promise(resolve => {
@@ -541,26 +581,13 @@ export class FallingScene extends Scene {
 
   private async remove(pos: Position): Promise<void> {
     if (this.isProcessing || this.gameOver || this.remaining <= 0) return;
-    const result = clearAt(this.state, pos);
+    const result = clearAt(this.state, pos, this.level, this.refillItemRemaining <= 0);
     if (!result.removed.length) return;
     const activated = this.state.grid[pos.row][pos.col];
     const rowClear = activated === ROW_CLEAR_ITEM;
     const columnClear = activated === COLUMN_CLEAR_ITEM;
     const removedTiles = result.removed.map(({ row, col }) => this.state.grid[row][col]);
     const tilesCleared = removedTiles.filter(tile => tile < STORY_ITEM).length;
-    if (this.activeChallenge?.advance) {
-      this.advanceChallenge({
-        type: 'clear',
-        grid: result.state.grid,
-        count: removedTiles.length,
-        clearedTiles: tilesCleared,
-        color: activated < STORY_ITEM ? activated : undefined,
-        powerUp: powerUps.get(activated),
-        removedPowerUps: removedTiles.flatMap(tile => powerUps.get(tile) ?? []),
-        destroyedItems: removedTiles.filter(tile => tile === STORY_ITEM).length,
-        deliveredItems: result.deliveries.length
-      });
-    }
     vibrate('match');
     this.isProcessing = true;
     this.showGroup(null);
@@ -569,8 +596,9 @@ export class FallingScene extends Scene {
     const removed = result.removed.map(p => this.board[p.row][p.col]!);
     const deliveries = result.deliveries.map(({ from, to }) => ({ tile: this.board[from.row][from.col]!, to }));
     this.removingTiles = new Set([...removed, ...deliveries.map(({ tile }) => tile)]);
-    const survivors = result.motions.map(({ from, to }) => ({ tile: this.board[from.row][from.col]!, to }));
-    const slide = !rowClear || survivors.some(({ tile, to }) => tile.col !== to.col);
+    const survivors = result.motions.filter(motion => motion !== result.recruit)
+      .map(({ from, to }) => ({ tile: this.board[from.row][from.col]!, to }));
+    const slide = !this.level.refillAfterRemoval && (!rowClear || survivors.some(({ tile, to }) => tile.col !== to.col));
     const { rows, cols } = this.level.board;
     const previewBoard = Array.from({ length: rows }, () => Array<TileView | null>(cols).fill(null));
     for (const { tile, to } of survivors) previewBoard[to.row][to.col] = tile;
@@ -578,7 +606,7 @@ export class FallingScene extends Scene {
     const turnMs = turnDuration(this.state.rowsAdded, this.level);
     if (this.columnTargets.size) {
       removed.forEach(tile => this.boardContainer.bringToTop(tile.sprite));
-      await this.animate(removed.map(tile => tile.sprite), { y: columnTargetY, alpha: 0.3 }, turnMs * 0.48);
+      await this.animate(removed.map(tile => tile.sprite), { y: this.columnTargetY, alpha: 0.3 }, turnMs * 0.48);
     } else if ((rowClear || columnClear) && !removedTiles.includes(BOMB_ITEM) && !this.reducedMotion) {
       const axis = rowClear ? 'col' : 'row';
       const step = turnMs * 0.30 / Math.max(1, (rowClear ? cols : rows) - 1);
@@ -589,15 +617,54 @@ export class FallingScene extends Scene {
       await this.spinAway(removed.map(tile => tile.sprite), turnMs * 0.48);
     }
     removed.forEach(tile => tile.sprite.destroy());
+    const goalProgressBefore = this.goal?.progress ?? 0;
     this.updateGoal(result.removed.map((cell, index) => ({ ...cell, color: removedTiles[index] })));
-    await Promise.all([...survivors, ...deliveries].map(({ tile, to }) => this.animate([tile.sprite], { y: to.row * 64 + 32 }, turnMs * (slide ? 0.28 : 0.48))));
+    if (this.activeChallenge?.advance) {
+      this.advanceChallenge({
+        type: 'clear',
+        grid: result.state.grid,
+        count: removedTiles.length,
+        clearedTiles: tilesCleared,
+        color: activated < STORY_ITEM ? activated : undefined,
+        powerUp: powerUps.get(activated),
+        removedPowerUps: removedTiles.flatMap(tile => powerUps.get(tile) ?? []),
+        destroyedItems: removedTiles.filter(tile => tile === STORY_ITEM).length,
+        deliveredItems: result.deliveries.length,
+        itemsOnBoard: result.state.grid.flat().filter(tile => tile === STORY_ITEM).length,
+        removedRecruits: removedTiles.filter(tile => tile === RECRUIT_TILE).length,
+        goalGained: Math.min(this.goal?.progress ?? 0, this.storyStage?.target ?? 0) - goalProgressBefore,
+        columnHealth: this.goal?.health,
+        coveredCells: this.goal?.covered
+      });
+    }
+    if (result.recruit) {
+      const { from, to } = result.recruit;
+      const tile = this.makeTile(from.row, from.col, RECRUIT_TILE);
+      survivors.push({ tile, to });
+      previewBoard[to.row][to.col] = tile;
+    }
+    const { replacement } = result;
+    const settledColor = ({ row, col }: Position) => replacement?.row === row && replacement.col === col
+      ? replacement.previous : result.state.grid[row][col];
+    const refills = result.refills.map(({ from, to }) => {
+      const tile = this.makeTile(to.row, to.col, settledColor(to), from.row * 64 + 32);
+      previewBoard[to.row][to.col] = tile;
+      return { tile, to };
+    });
+    await Promise.all([...survivors, ...deliveries, ...refills].map(({ tile, to }) =>
+      this.animate([tile.sprite], { y: to.row * 64 + 32 }, turnMs * (slide || this.level.refillAfterRemoval ? 0.28 : 0.48))));
     const deliveredSprites = deliveries.map(({ tile }) => tile.sprite);
     await Promise.all([
       ...(slide ? survivors.map(({ tile, to }) => this.animate([tile.sprite], { x: to.col * 64 + 32 }, turnMs * 0.20)) : []),
       this.animate(deliveredSprites, { alpha: 0 }, turnMs * 0.20)
     ]);
     deliveredSprites.forEach(sprite => sprite.destroy());
-    for (const { tile, to } of survivors) Object.assign(tile, to);
+    for (const { tile, to } of survivors) {
+      const color = settledColor(to);
+      if (this.state.grid[tile.row][tile.col] !== color) tile.sprite.setTexture(this.tileTexture(color));
+      Object.assign(tile, to);
+    }
+    if (replacement) await this.flipTile(previewBoard[replacement.row][replacement.col]!, STORY_ITEM);
     this.board = previewBoard;
     this.state = result.state;
     this.settlingPreview = null;
@@ -606,7 +673,7 @@ export class FallingScene extends Scene {
     this.removingTiles.clear();
     if (this.storyStage && !this.level.delivery) {
       this.cleared += tilesCleared;
-      if (activated > STORY_ITEM) this.buffUsed = true;
+      if (powerUps.has(activated)) this.buffUsed = true;
     }
     this.isProcessing = false;
     if (this.finishStoryStage()) return;
@@ -756,14 +823,9 @@ export class FallingScene extends Scene {
     const animations = tiles.map(tile => this.animate([tile.sprite], { y: tile.row * 64 + 32 }, 280));
     if (result.buff) {
       const { row, col, tile } = result.buff;
-      const view = this.board[row][col]!;
-      const flipToBuff = () => {
-        if (this.pendingTile === view) this.pendingTile = null;
+      animations.push(this.flipTile(this.board[row][col]!, tile, () => {
         this.state.grid[row][col] = tile;
-        view.sprite.setTexture(`tile-${tile}`);
-      };
-      if (this.reducedMotion) flipToBuff();
-      else animations.push(this.animate([view.sprite], { scaleX: 0, yoyo: true, onYoyo: flipToBuff }, 100));
+      }));
     }
     await Promise.all(animations);
     const board = this.board.map(row => row.map((): TileView | null => null));

@@ -107,7 +107,7 @@ export function showStoryIntro(
   textures: Textures.TextureManager, start: () => void,
   { mapScreen, returnToMap }: { mapScreen?: HTMLElement; returnToMap?: () => void }
 ): () => void {
-  const withoutLives = getStoryConfig(mode)?.withoutLives === true || getPreferences().storyWithoutLives;
+  const withoutLives = stage.level.refillAfterRemoval || getStoryConfig(mode)?.withoutLives === true || getPreferences().storyWithoutLives;
   const details = storyLevelDetails(mode, levelIndex, stage, textures, withoutLives);
   return showStoryResult(`${t('Level')} ${levelIndex + 1}`, t(mapScreen ? 'Start level' : 'Next'), start, {
     details,

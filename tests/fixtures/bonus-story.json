@@ -9,7 +9,38 @@
       "tileTypes": 3,
       "rowIntervalMs": 5000,
       "removalDurationMs": 350,
-      "targetTiles": 8
+      "targetTiles": 8,
+      "icons": [
+        { "glyph": "a", "color": "#FFFFFF", "round": { "color": "#FFFF00", "ink": "#000000", "path": "M20 20 L44 20 L44 44 L20 44 Z" } },
+        { "glyph": "b", "color": "#AAAAAA" },
+        { "glyph": "c", "color": "#777777" }
+      ]
+    },
+    {
+      "board": { "rows": 4, "cols": 4, "filledBottomRows": 4 },
+      "tileTypes": 3,
+      "rowIntervalMs": 5000,
+      "removalDurationMs": 150,
+      "refillAfterRemoval": true,
+      "goal": { "kind": "columns", "columns": [1, 2], "health": 2, "glyph": "X" },
+      "thirdStar": "loneTarget"
+    },
+    {
+      "board": { "rows": 4, "cols": 4, "filledBottomRows": 4 },
+      "tileTypes": 3,
+      "rowIntervalMs": 5000,
+      "removalDurationMs": 150,
+      "refillAfterRemoval": true,
+      "targetItems": 1,
+      "delivery": { "firstClear": 2, "everyClears": 3 },
+      "deliveryIcon": { "glyph": "I", "color": "#FFFF00", "shape": "rounded-square" }
+    },
+    {
+      "board": { "rows": 4, "cols": 4, "filledBottomRows": 2 },
+      "tileTypes": 3,
+      "rowIntervalMs": 6000,
+      "removalDurationMs": 150,
+      "goal": { "kind": "recruits", "count": 2, "icon": { "glyph": "K", "color": "#307CD2" } }
     }
   ]
 }

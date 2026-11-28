@@ -20,6 +20,7 @@ export const PREFERENCES_KEY = 'coffee-preferences';
 let language: Language = 'en';
 let vibration = true;
 let tileStyle: TileStyle = 'beans';
+let roundCampaignTiles = false;
 let storyWithoutLives = false;
 const pendingStoryCheckpoints: Partial<Record<StoryMode, number>> = {};
 function readStoredPreferences() {
@@ -37,8 +38,9 @@ try {
   if (typeof saved.vibration === 'boolean') vibration = saved.vibration;
   storyWithoutLives = saved.storyWithoutLives === true;
   tileStyle = tileStyles.find(style => style === saved.tileStyle) ?? tileStyle;
+  roundCampaignTiles = saved.roundCampaignTiles === true;
 } catch { /* Preferences are optional when storage is unavailable. */ }
-export function getPreferences() { return { language, vibration, storyWithoutLives, tileStyle }; }
+export function getPreferences() { return { language, vibration, storyWithoutLives, tileStyle, roundCampaignTiles }; }
 export function getStartupPreferences() {
   return { mode: mode === 'classic' || mode === undefined ? mode : 'falling', languageChosen };
 }
@@ -98,7 +100,7 @@ export function resetStoryProgress(storyMode: StoryMode): void {
   pendingStoryStars[missingSecondStarKeys[storyMode]] = [];
   persistPreferences(true);
 }
-export function savePreferences(next: { language: Language; vibration: boolean; storyWithoutLives?: boolean; tileStyle?: TileStyle; mode?: Mode }): void {
+export function savePreferences(next: { language: Language; vibration: boolean; storyWithoutLives?: boolean; tileStyle?: TileStyle; roundCampaignTiles?: boolean; mode?: Mode }): void {
   if (next.mode) mode = next.mode;
   languageChosen = true;
   language = next.language;
@@ -106,6 +108,7 @@ export function savePreferences(next: { language: Language; vibration: boolean; 
   vibration = next.vibration;
   storyWithoutLives = next.storyWithoutLives ?? storyWithoutLives;
   tileStyle = next.tileStyle ?? tileStyle;
+  roundCampaignTiles = next.roundCampaignTiles ?? roundCampaignTiles;
   document.documentElement.lang = language;
   persistPreferences();
   if (cancelVibration) requestVibration('cancel');
@@ -140,6 +143,7 @@ function persistPreferences(preserveStoredPreferences = false, campaignPromoCode
       language, vibration, ...storedMode, version: 1, ...(preserveStoredPreferences ? saved : {}),
       storyWithoutLives: storyWithoutLives || undefined,
       tileStyle,
+      roundCampaignTiles: roundCampaignTiles || undefined,
       storyCheckpoint, campaignPromoCode,
       ...checkpoints,
       ...stars
@@ -180,6 +184,9 @@ const russian: Record<string, string> = {
   'Competitive mode': 'Соревновательный режим',
   'Story mode': 'Режим истории',
   'Promo code': 'Промокод',
+  'Campaign tile style': 'Стиль фишек открытой кампании',
+  'Current tiles': 'Текущие',
+  'Round tiles': 'Круглые',
   'Redeem': 'Активировать',
   'Campaign unlocked.': 'Кампания открыта.',
   'Invalid promo code.': 'Неверный промокод.',
@@ -236,6 +243,8 @@ const russian: Record<string, string> = {
   'Swap neighboring tiles with a swipe or by selecting two tiles. Match three or more in a line to clear their cells. Clear every shaded cell to win.': 'Меняйте соседние фишки местами свайпом или выбором двух фишек. Собирайте линии из трёх и более одинаковых фишек. Для победы очистите все клетки с покрытием.',
   'Use the arrow keys or WASD to move and Enter or Space to select a tile.': 'Перемещайтесь стрелками или WASD. Нажмите Enter или пробел, чтобы выбрать фишку.',
   'Tap a group of two or more matching tiles that touch along an edge. After a clear, the remaining columns move toward the center.': 'Нажмите на группу из двух или более одинаковых фишек, соприкасающихся сторонами. После удаления группы оставшиеся столбцы сдвигаются к центру.',
+  'Tap a group of two or more matching tiles that touch along an edge. After a clear, tiles fall and new ones fill the board from above.': 'Нажмите на группу из двух или более одинаковых фишек, соприкасающихся сторонами. После удаления группы фишки падают, а новые заполняют поле сверху.',
+  'When the timer runs out, the next refill brings an item from above.': 'Когда заканчивается отсчёт, при ближайшем пополнении поля сверху падает предмет.',
   'Use the arrow keys or WASD to move and Enter or Space to clear a group.': 'Перемещайтесь стрелками или WASD. Нажмите Enter или пробел, чтобы убрать группу.',
   'New rows arrive from above when the timer runs out.': 'Новые ряды падают сверху, когда заканчивается отсчёт.',
   'Drop the next row early with the button below the board or the E key.': 'Чтобы сбросить ряд досрочно, нажмите кнопку под полем или клавишу E (У).',
@@ -343,6 +352,7 @@ const russian: Record<string, string> = {
   "Settling…": "Фишки перемещаются…",
   "Nearly full! Clear space for the next row": "Поле почти заполнено! Освободите место",
   "Tap groups of 2+ · Empty columns move to center": "Группы от 2 фишек · Столбцы сдвигаются к центру",
+  "Tap groups of 2+": "Нажимайте на группы от двух фишек",
   "FREE PLAY · Settings": "ИГРА · Настройки",
   "Swipe or tap two tiles · Arrows + Space": "Свайп или две фишки · Стрелки + Пробел",
   "Try a swap that makes a line of 3": "Соберите линию от 3 фишек",
@@ -358,6 +368,8 @@ const russian: Record<string, string> = {
   "Ready!": "Готово!",
   "Moves": "Ходы",
   "Next row": "Следующий ряд",
+  "Next item": "Следующий предмет",
+  "Item ready for the next refill": "Предмет появится при пополнении поля",
   "Cascade": "Каскад",
   "Paused · Escape to resume": "Пауза · Escape — продолжить",
 };

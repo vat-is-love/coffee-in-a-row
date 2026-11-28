@@ -4,6 +4,7 @@ import level from '@game/levels/falling.json';
 import { fixedTiles, levelSeed } from '../levels/initial';
 
 type ItemSchedule = { firstRow: number; everyRows: number };
+type ClearSchedule = { firstClear: number; everyClears: number };
 type BuffType = keyof typeof BUFF_TILES;
 type BuffSchedule = ItemSchedule & { minimumEveryRows?: number };
 
@@ -31,7 +32,10 @@ export type FallingLevel = {
   };
   objective: { type: string; targetRows: number | null };
   lossCondition: { type: string };
-  delivery?: ItemSchedule;
+  refillAfterRemoval?: boolean;
+  delivery?: ItemSchedule | ClearSchedule;
+  deliveryLimit?: number;
+  recruitOnClear?: boolean;
   buffs?: { types: BuffType[]; first?: BuffType; schedule: BuffSchedule };
 };
 
@@ -40,6 +44,7 @@ export const STORY_ITEM = 6;
 export const ROW_CLEAR_ITEM = 7;
 export const COLUMN_CLEAR_ITEM = 8;
 export const BOMB_ITEM = 9;
+export const RECRUIT_TILE = 10;
 export const BUFF_TILES = { horizontal: ROW_CLEAR_ITEM, vertical: COLUMN_CLEAR_ITEM, bomb: BOMB_ITEM };
 export type FallingGrid = number[][];
 export interface FallingState {
@@ -51,6 +56,8 @@ export interface FallingState {
   delivered: number;
   buffsSpawned: number;
   nextBuffRow?: number;
+  refillItemsSpawned?: number;
+  refillClears?: number;
 }
 export interface TileMotion { from: Position; to: Position }
 
@@ -69,7 +76,7 @@ function isScheduled(schedule: ItemSchedule | undefined, row: number): boolean {
 
 function generateRow(rng: SeededRNG, { board, delivery }: FallingLevel, rowNumber: number): number[] {
   const row = Array.from({ length: board.cols }, () => rng.nextInt(board.tileTypes));
-  if (isScheduled(delivery, rowNumber)) row[rng.nextInt(board.cols)] = STORY_ITEM;
+  if (delivery && 'firstRow' in delivery && isScheduled(delivery, rowNumber)) row[rng.nextInt(board.cols)] = STORY_ITEM;
   return row;
 }
 
@@ -92,8 +99,15 @@ export function createFalling(seed?: number, description: FallingLevel = falling
       lossCondition.type !== 'top_row_occupied_when_next_row_drops') {
     throw new RangeError('Unsupported Falling Rows level rules');
   }
-  if ([delivery, buffs?.schedule].some(schedule => schedule &&
-      ![schedule.firstRow, schedule.everyRows].every(n => Number.isSafeInteger(n) && n > 0))) {
+  if (delivery !== undefined && (!delivery || typeof delivery !== 'object')) throw new RangeError('Invalid Story item schedule');
+  const clearSchedule = delivery && 'firstClear' in delivery ? delivery : undefined;
+  const rowSchedule = delivery && 'firstRow' in delivery ? delivery : undefined;
+  const validSchedule = (...values: number[]) => values.every(n => Number.isSafeInteger(n) && n > 0);
+  if ((delivery && !clearSchedule && !rowSchedule) ||
+      (clearSchedule && rowSchedule) ||
+      (rowSchedule && !validSchedule(rowSchedule.firstRow, rowSchedule.everyRows)) ||
+      (clearSchedule && (!description.refillAfterRemoval || !validSchedule(clearSchedule.firstClear, clearSchedule.everyClears))) ||
+      (buffs?.schedule && !validSchedule(buffs.schedule.firstRow, buffs.schedule.everyRows))) {
     throw new RangeError('Invalid Story item schedule');
   }
   if (buffs) {
@@ -104,6 +118,12 @@ export function createFalling(seed?: number, description: FallingLevel = falling
         !Number.isSafeInteger(minimumEveryRows) || minimumEveryRows < 1 || minimumEveryRows > everyRows) {
       throw new RangeError('Invalid Story buff configuration');
     }
+  }
+  if (description.refillAfterRemoval !== undefined &&
+      (typeof description.refillAfterRemoval !== 'boolean' ||
+        (description.refillAfterRemoval && (initial.kind !== 'generated' ||
+          !('filledBottomRows' in initial) || initial.filledBottomRows !== rows || buffs)))) {
+    throw new RangeError('Refill requires a full generated board without buffs');
   }
   const rng = new SeededRNG(seed ?? levelSeed(description.random));
   let grid: FallingGrid;
@@ -120,7 +140,8 @@ export function createFalling(seed?: number, description: FallingLevel = falling
   } else {
     throw new RangeError('Invalid Falling Rows starting layout');
   }
-  const nextRow = generateRow(rng, description, 1);
+  if (description.refillAfterRemoval) ensureGroup(grid);
+  const nextRow = description.refillAfterRemoval ? [] : generateRow(rng, description, 1);
   return {
     grid, nextRow, seed: rng.getSeed(), score: 0, rowsAdded: 0, delivered: 0,
     buffsSpawned: 0, nextBuffRow: buffs?.schedule.firstRow
@@ -129,7 +150,7 @@ export function createFalling(seed?: number, description: FallingLevel = falling
 
 export function findGroup(grid: FallingGrid, start: Position): Position[] {
   const color = grid[start.row]?.[start.col];
-  if (color === undefined || color < 0 || color >= STORY_ITEM) return [];
+  if (color === undefined || color < 0 || (color >= STORY_ITEM && color !== RECRUIT_TILE)) return [];
   const visited = new Set<string>();
   const group: Position[] = [];
   const queue = [start];
@@ -173,7 +194,7 @@ export function findRemoval(grid: FallingGrid, start: Position): Position[] {
   return group.length >= 2 ? group : [];
 }
 
-function settle(grid: FallingGrid, removed: Position[] = []) {
+function settle(grid: FallingGrid, removed: Position[] = [], center = true) {
   const keys = new Set(removed.map(p => `${p.row},${p.col}`));
   const rows = grid.length;
   const cols = grid[0].length;
@@ -188,7 +209,7 @@ function settle(grid: FallingGrid, removed: Position[] = []) {
     while (survivors.length && grid[survivors.at(-1)!.row][col] === STORY_ITEM) {
       deliveries.push({ from: survivors.pop()!, to: { row: rows - 1, col } });
     }
-    if (survivors.length) columns.push(survivors);
+    if (!center || survivors.length) columns.push(survivors);
   }
   const settled = Array.from({ length: rows }, () => Array<number>(cols).fill(-1));
   const offset = Math.floor((cols - columns.length) / 2);
@@ -201,17 +222,73 @@ function settle(grid: FallingGrid, removed: Position[] = []) {
   return { grid: settled, motions, deliveries };
 }
 
+function ensureGroup(grid: FallingGrid, added: Position[] = []): void {
+  if (grid.some((cells, row) => cells.some((tile, col) => tile < STORY_ITEM &&
+      (tile === cells[col + 1] || tile === grid[row + 1]?.[col])))) return;
+  // Keep the full board playable. Prefer adjusting a freshly generated tile.
+  for (const { row, col } of [...added, ...grid.flatMap((cells, r) => cells.map((_, col) => ({ row: r, col })))]) {
+    if (grid[row][col] >= STORY_ITEM) continue;
+    const match = [grid[row + 1]?.[col], grid[row][col + 1], grid[row - 1]?.[col], grid[row][col - 1]]
+      .find(tile => tile < STORY_ITEM);
+    if (match !== undefined) {
+      grid[row][col] = match;
+      return;
+    }
+  }
+}
+
 /** Motion records preserve each surviving tile's identity through gravity and centering. */
-export function clearAt(state: FallingState, start: Position): {
-  state: FallingState; removed: Position[]; motions: TileMotion[]; deliveries: TileMotion[];
+export function clearAt(state: FallingState, start: Position, description: FallingLevel = fallingLevel, incomingItem = false): {
+  state: FallingState; removed: Position[]; motions: TileMotion[]; deliveries: TileMotion[]; refills: TileMotion[];
+  recruit?: TileMotion; replacement?: Position & { previous: number };
 } {
   const removed = findRemoval(state.grid, start);
-  if (!removed.length) return { state, removed: [], motions: [], deliveries: [] };
-  const { grid, motions, deliveries } = settle(state.grid, removed);
-  return {
-    state: { ...state, grid, score: state.score + removed.length * (removed.length - 1) * 50, delivered: state.delivered + deliveries.length },
-    removed, motions, deliveries
-  };
+  const refills: TileMotion[] = [];
+  if (!removed.length) return { state, removed, motions: [], deliveries: [], refills };
+  const { board, refillAfterRemoval, delivery } = description;
+  const recruits = description.recruitOnClear && state.grid[start.row][start.col] < STORY_ITEM;
+  const source = recruits ? state.grid.map(row => [...row]) : state.grid;
+  if (recruits) source[start.row][start.col] = RECRUIT_TILE;
+  const isStart = ({ row, col }: Position) => row === start.row && col === start.col;
+  const { grid, motions, deliveries } = settle(source, recruits ? removed.filter(pos => !isStart(pos)) : removed, !refillAfterRemoval);
+  const recruit = recruits ? motions.find(({ from }) => isStart(from)) : undefined;
+  const next = { ...state, grid, score: state.score + removed.length * (removed.length - 1) * 50,
+    delivered: state.delivered + deliveries.length };
+  let replacement: (Position & { previous: number }) | undefined;
+  if (refillAfterRemoval) {
+    const rng = new SeededRNG(state.seed);
+    const entries: Position[] = [];
+    for (let col = 0; col < board.cols; col++) {
+      let row = 0;
+      while (row < board.rows && grid[row][col] < 0) row++;
+      if (row > 0) entries.push({ row: 0, col });
+      for (let to = 0; to < row; to++) {
+        grid[to][col] = rng.nextInt(board.tileTypes);
+        refills.push({ from: { row: to - row, col }, to: { row: to, col } });
+      }
+    }
+    if (delivery && 'firstClear' in delivery) {
+      next.refillClears = (state.refillClears ?? 0) + 1;
+      const spawned = state.refillItemsSpawned ?? 0;
+      if (spawned < (description.deliveryLimit ?? Infinity) &&
+          next.refillClears >= delivery.firstClear + spawned * delivery.everyClears) {
+        const slots = grid[0].flatMap((tile, col) => tile < STORY_ITEM ? [col] : []);
+        if (slots.length) {
+          const col = slots[rng.nextInt(slots.length)];
+          replacement = { row: 0, col, previous: grid[0][col] };
+          grid[0][col] = STORY_ITEM;
+          next.refillItemsSpawned = spawned + 1;
+        }
+      }
+    } else if (delivery && incomingItem && entries.length) {
+      const { row, col } = entries[rng.nextInt(entries.length)];
+      grid[row][col] = STORY_ITEM;
+      next.refillItemsSpawned = (state.refillItemsSpawned ?? 0) + 1;
+    }
+    ensureGroup(grid, refills.map(({ to }) => to));
+    next.seed = rng.getSeed();
+  }
+  return { state: next, removed, motions, deliveries, refills, recruit, replacement };
 }
 
 export function recoverOverflow(state: FallingState) {

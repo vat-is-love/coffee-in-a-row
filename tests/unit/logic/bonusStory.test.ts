@@ -3,6 +3,8 @@ import { expect, it, vi } from 'vitest';
 import { loadBonusStory } from '../../../src/game/levels/bonusStory';
 import fixture from '../../fixtures/bonus-story.json';
 
+vi.mock('@game/levels/story-challenges.mjs', () => import('../../fixtures/story-challenges.mjs'));
+
 it('opens an encrypted campaign only with its code and keeps the code out of the request', async () => {
   const code = randomBytes(16);
   const iv = randomBytes(12);

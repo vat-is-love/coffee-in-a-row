@@ -16,6 +16,7 @@ function validateData(key: string, raw: string): void {
     if (!object(v) || (v.version !== undefined && v.version !== 1) ||
       !['ru', 'en'].includes(v.language as string) || typeof v.vibration !== 'boolean' ||
       (v.storyWithoutLives !== undefined && typeof v.storyWithoutLives !== 'boolean') ||
+      (v.roundCampaignTiles !== undefined && typeof v.roundCampaignTiles !== 'boolean') ||
       (v.mode !== undefined && v.mode !== 'classic' && v.mode !== 'falling') ||
       (v.campaignPromoCode !== undefined && (typeof v.campaignPromoCode !== 'string' || !promoCodePattern.test(v.campaignPromoCode))) ||
       (v.restrictedStoryCheckpoint !== undefined && !uint(v.restrictedStoryCheckpoint)) ||

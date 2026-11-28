@@ -196,6 +196,12 @@ export function installSettings(game: Game): void {
     showStoryIntro(mode, index, story.stages[index], game.textures, () => startMode(mode, index), { mapScreen: screen });
   }
 
+  function updateCampaignTileControl(inGame: boolean): void {
+    const control = settings.querySelector<HTMLLabelElement>('[data-campaign-tile-style]')!;
+    control.hidden = !getCampaignPromoCode() || (inGame && game.registry.get('gameMode') !== 'bonus-story');
+    control.querySelector('select')!.value = getPreferences().roundCampaignTiles ? 'round' : 'current';
+  }
+
   function renderSettings(inGame: boolean): void {
     settings.innerHTML = `
       ${inGame ? `<button class="settings-close" type="button" data-close-settings aria-label="${t('Close settings')}">×</button>
@@ -209,6 +215,12 @@ export function installSettings(game: Game): void {
           <option value="beans">${t('Coffee beans')}</option>
           <option value="food">${t('Food sprites')}</option>
           <option value="emoji">${t('Emoji')}</option>
+        </select>
+      </label>
+      <label class="preference-option" data-campaign-tile-style hidden>${t('Campaign tile style')}
+        <select name="campaignTileStyle">
+          <option value="current">${t('Current tiles')}</option>
+          <option value="round">${t('Round tiles')}</option>
         </select>
       </label>
       <label class="mode-option"><input type="checkbox" name="vibration"><span><strong>${t('Vibration')}</strong><small>${t('Light feedback for matches, stronger feedback on game over.')}</small></span></label>
@@ -227,6 +239,7 @@ export function installSettings(game: Game): void {
     const preferences = getPreferences();
     settings.querySelector<HTMLSelectElement>('[name="language"]')!.value = preferences.language;
     settings.querySelector<HTMLSelectElement>('[name="tileStyle"]')!.value = preferences.tileStyle;
+    updateCampaignTileControl(inGame);
     settings.querySelector<HTMLInputElement>('[name="vibration"]')!.checked = preferences.vibration;
     settings.querySelector<HTMLInputElement>('[name="storyWithoutLives"]')!.checked = preferences.storyWithoutLives;
     void refreshBackupStatus();
@@ -249,6 +262,7 @@ export function installSettings(game: Game): void {
         registerBonusStory(config);
         input.value = '';
         status.textContent = t('Campaign unlocked.');
+        updateCampaignTileControl(dialog.open);
       } else {
         status.textContent = t('Could not save campaign access. Try again.');
       }
@@ -309,6 +323,9 @@ export function installSettings(game: Game): void {
       if (!tileStyle) return;
       savePreferences({ ...preferences, tileStyle });
       game.events.emit('tile-style-changed');
+    } else if (field instanceof HTMLSelectElement && field.name === 'campaignTileStyle') {
+      savePreferences({ ...preferences, roundCampaignTiles: field.value === 'round' });
+      game.events.emit('campaign-tile-style-changed');
     } else if (field instanceof HTMLInputElement && (field.name === 'vibration' || field.name === 'storyWithoutLives')) {
       savePreferences({ ...preferences, [field.name]: field.checked });
     }

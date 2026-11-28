@@ -20,6 +20,11 @@ export type StoryChallengeEvent = {
   removedPowerUps: readonly PowerUp[];
   destroyedItems: number;
   deliveredItems: number;
+  itemsOnBoard: number;
+  removedRecruits: number;
+  goalGained: number;
+  columnHealth?: ReadonlyMap<number, number>;
+  coveredCells?: ReadonlyMap<number, boolean>;
 };
 export type StoryChallenge = {
   hint: Record<'en' | 'ru', string>;
@@ -41,6 +46,7 @@ export type StoryConfig = {
     tileTypes: number;
     rowIntervalMs: number;
     removalDurationMs: number;
+    refillAfterRemoval?: boolean;
     targetTiles?: number;
     targetItems?: number;
     delivery?: FallingLevel['delivery'];
@@ -84,7 +90,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false }:
       return typeof message !== 'string' || !message.trim();
     })) throw new RangeError(`Missing Story text for ${language}`);
   }
-  const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge }) => {
+  const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge }) => {
     const { rows, cols, filledBottomRows } = board;
     const target = goal ? goalTarget(goal, board, tileTypes) : targetItems ?? targetTiles;
     if (target === undefined || !Number.isSafeInteger(target) || target < 1 ||
@@ -110,11 +116,14 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false }:
       },
       random: { seedPolicy: 'fresh_per_game' },
       incomingRows: {
-        kind: 'generated', tilesPerRow: cols, previewNextRow: true, allowEarlyDrop: true,
+        kind: 'generated', tilesPerRow: cols, previewNextRow: !refillAfterRemoval, allowEarlyDrop: !refillAfterRemoval,
         initialIntervalMs: rowIntervalMs, minimumIntervalMs: rowIntervalMs, decreaseEveryRows: 1, decreaseByMs: 0,
         removalDurationFractionOfInterval: removalDurationMs / rowIntervalMs
       },
+      refillAfterRemoval,
       delivery,
+      deliveryLimit: targetItems,
+      recruitOnClear: goal?.kind === 'recruits',
       buffs
     };
     createFalling(0, level);
