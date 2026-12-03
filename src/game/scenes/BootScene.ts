@@ -10,7 +10,7 @@ import rowClearItem from '../render/row-clear-item.svg?url';
 import columnClearItem from '../render/column-clear-item.svg?url';
 import bombItem from '../render/bomb-item.svg?url';
 
-const beanColors = [0xe74c3c, 0xf39c12, 0x27ae60, 0x9b59b6, 0x3498db, 0xe91e63];
+const beanColors = [0xe74c3c, 0xc5cdd7, 0x27ae60, 0x9b59b6, 0x3498db, 0xe91e63];
 const roundBeanColors = [
   { circle: 0xf04445, bean: 0xa51c2d },
   { circle: 0xf9e436, bean: 0xaa6500 },

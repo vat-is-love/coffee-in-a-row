@@ -82,6 +82,22 @@ export function createStoryGoal(goal: StoryGoal, rows: number, cols: number, see
     get progress() { return progress; },
     get groupColors(): readonly number[] { return groupColors; },
     health, covered, colors,
+    checkpoint() {
+      const savedProgress = progress;
+      const savedHealth = [...health];
+      const savedCovered = [...covered];
+      const savedColors = [...colors];
+      const savedGroups = [...groupColors];
+      return () => {
+        progress = savedProgress;
+        health.clear();
+        covered.clear();
+        for (const [col, hp] of savedHealth) health.set(col, hp);
+        for (const [cell, hidden] of savedCovered) covered.set(cell, hidden);
+        colors.splice(0, colors.length, ...savedColors);
+        groupColors.splice(0, groupColors.length, ...savedGroups);
+      };
+    },
     clear(removed: (Position & { color: number })[]) {
       const hits = new Set<number>();
       const found: Position[] = [];

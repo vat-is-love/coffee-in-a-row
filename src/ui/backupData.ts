@@ -13,7 +13,10 @@ const speeds = ['normal', 'thoughtful', 'meditative'];
 const validAwards = (value: unknown) => object(value) && Object.entries(value).every(([campaign, levels]) =>
   ['story-large', 'shady-souls', 'bonus-story'].includes(campaign) && object(levels) &&
   Object.entries(levels).every(([level, awards]) => /^(0|[1-9]\d*)$/.test(level) && object(awards) &&
-    Object.entries(awards).every(([speed, mask]) => speeds.includes(speed) && uint(mask) && mask <= 31)));
+    Object.entries(awards).every(([speed, mask]) => speed === 'first'
+      ? Array.isArray(mask) && mask.length === 4 && mask.every((mark, star) =>
+        mark === null || (speeds.includes(mark) && uint(awards[mark]) && (Number(awards[mark]) & (1 << star)) !== 0))
+      : speeds.includes(speed) && uint(mask) && mask <= 31)));
 const levelIndices = (v: unknown) => Array.isArray(v) && v.every(uint);
 function validateData(key: string, raw: string): void {
   const v: unknown = JSON.parse(raw);

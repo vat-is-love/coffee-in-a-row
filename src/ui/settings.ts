@@ -6,11 +6,15 @@ import { getStoryConfig, isStoryMode, loadStory, registerBonusStory, storyTitle,
 import { loadBonusStory } from '../game/levels/bonusStory';
 import { t, getCampaignPromoCode, getPreferences, getStoryAwards, getStoryCheckpoint, isGameSpeed, speedMarks, resetStoryProgress, saveCampaignPromoCode, savePreferences, tileStyles, type Language, type Mode } from './preferences';
 import type { FallingScene } from '../game/scenes/FallingScene';
+import type { GameScene } from '../game/scenes/GameScene';
 import { showGameHelp } from './gameHelp';
 import { showStoryIntro } from './storyIntro';
 import type { Game } from 'phaser';
-import { parseReplay, removeSavedReplay, replayActions, replayFromHash, replayHash, replayRevision,
-  savedReplays, type StoryReplay } from './replays';
+import { competitiveReplayRevision, matchesReplayRevision, parseReplay, removeSavedReplay, replayActions, replayFromHash, replayHash,
+  saveReplay, savedReplays, type GameReplay } from './replays';
+import { storyStars } from './storyStars';
+
+const competitiveTitles = { classic: 'Match three', falling: 'Falling pieces', zen: 'Zen Mode' } as const;
 
 export function installSettings(game: Game): void {
   const host = document.getElementById('game-container')!;
@@ -44,7 +48,7 @@ export function installSettings(game: Game): void {
   window.addEventListener('pointerdown', usePointer, true);
   window.addEventListener('keydown', useKeyboard, true);
 
-  function showGame(mode: Mode, levelIndex: number, replay?: StoryReplay): void {
+  function showGame(mode: Mode, levelIndex: number, replay?: GameReplay): void {
     screen.inert = screen.hidden = true;
     host.inert = false;
     host.focus({ preventScroll: true });
@@ -130,10 +134,14 @@ export function installSettings(game: Game): void {
       } finally { file.value = ''; }
     });
     panel.append(file);
-    for (const replay of savedReplays()) {
+    for (const { replay, received } of savedReplays()) {
       const entry = document.createElement('section');
-      const title = storyTitle(replay.campaign, getPreferences().language);
-      addButton(`${title ? title + ' · ' : ''}${t('Level')} ${replay.level + 1} ${speedMarks[replay.speed]}`.trim(),
+      const mode = replay.campaign;
+      const title = mode === 'classic' || mode === 'falling' || mode === 'zen'
+        ? t(competitiveTitles[mode])
+        : [storyTitle(mode, getPreferences().language), `${t('Level')} ${replay.level + 1}`].filter(Boolean).join(' · ');
+      const label = `${title} ${speedMarks[replay.speed]}`.trim();
+      addButton(received ? `${label} · ${t('Received replay')}` : label,
         () => void openReplay(replay, status), entry);
       entry.append(replayActions(replay, false));
       addButton(t('Delete replay'), () => {
@@ -145,14 +153,21 @@ export function installSettings(game: Game): void {
   }
 
   async function openReplayLink(status: HTMLElement): Promise<void> {
+    const hash = location.hash;
     try {
-      const replay = await replayFromHash(location.hash);
-      if (panel.contains(status)) await openReplay(replay, status);
+      const replay = await replayFromHash(hash);
+      if (panel.contains(status) && location.hash === hash) await openReplay(replay, status, hash);
     } catch { status.textContent = t('Invalid or incompatible replay.'); }
   }
 
   let replayOpening = false;
-  async function openReplay(replay: StoryReplay, status: HTMLElement): Promise<void> {
+  let replaySaveMessage = '';
+  function saveReceivedReplay(replay: GameReplay): boolean {
+    try { saveReplay(replay, true); return true; }
+    catch { return false; }
+  }
+
+  async function openReplay(replay: GameReplay, status: HTMLElement, linkHash?: string): Promise<void> {
     if (replayOpening) return;
     replayOpening = true;
     const screenHeading = panel.querySelector('h1');
@@ -160,6 +175,7 @@ export function installSettings(game: Game): void {
       if (replay.campaign === 'bonus-story' && !getStoryConfig('bonus-story')) {
         const code = getCampaignPromoCode();
         if (!code) {
+          if (linkHash) saveReceivedReplay(replay);
           replayMenu(t('Unlock this campaign in Settings to watch the replay.'));
           return;
         }
@@ -167,13 +183,19 @@ export function installSettings(game: Game): void {
         try { registerBonusStory(await loadBonusStory(code)); }
         catch { status.textContent = t('Could not load the campaign. Try again.'); return; }
       }
-      if (panel.querySelector('h1') !== screenHeading) return;
-      const config = getStoryConfig(replay.campaign);
-      if (!config?.levels[replay.level] || replayRevision(config, replay.level) !== replay.revision) {
+      if (panel.querySelector('h1') !== screenHeading || (linkHash && location.hash !== linkHash)) return;
+      const mode = replay.campaign;
+      const config = isStoryMode(mode) ? getStoryConfig(mode) : undefined;
+      const compatible = config
+        ? config.levels[replay.level] && matchesReplayRevision(config, replay)
+        : replay.level === 0 && !replay.withoutLives && competitiveReplayRevision(mode) === replay.revision;
+      if (!compatible) {
         status.textContent = t('Invalid or incompatible replay.');
         return;
       }
-      if (location.hash.startsWith(replayHash)) {
+      const saved = !linkHash || saveReceivedReplay(replay);
+      replaySaveMessage = saved ? '' : t('Could not save this replay.');
+      if (linkHash && saved && location.hash === linkHash) {
         const url = new URL(location.href);
         url.hash = '';
         history.replaceState(history.state, '', url);
@@ -184,9 +206,9 @@ export function installSettings(game: Game): void {
 
   function competitiveMenu(): void {
     showScreen(t('Competitive mode'), mainMenu);
-    addButton(`${t('Match three')} · 8 × 8`, () => startMode('classic'));
-    addButton(`${t('Falling pieces')} · 8 × 8`, () => startMode('falling'));
-    addButton(`${t('Zen Mode')} · 8 × 8`, () => startMode('zen'));
+    for (const mode of ['classic', 'falling', 'zen'] as const) {
+      addButton(`${t(competitiveTitles[mode])} · 8 × 8`, () => startMode(mode));
+    }
   }
 
   function storyMenu(): void {
@@ -248,31 +270,8 @@ export function installSettings(game: Game): void {
       const label = `${t('Level')} ${index + 1}`;
       const button = addButton(state ? `${label} · ${state}${index > completed ? ' 🔒' : ''}` : label,
         index <= completed ? () => previewStoryLevel(mode, index) : undefined, map);
-      const stars = document.createElement('span');
-      stars.className = 'level-stars';
-      const awards = getStoryAwards(mode, index);
-      const descriptions: string[] = [];
-      for (const [speed, mark] of Object.entries(speedMarks)) {
-        if (!isGameSpeed(speed)) continue;
-        const mask = awards[speed] ?? 0;
-        if (!mask && (speed !== 'normal' || awards.thoughtful || awards.meditative)) continue;
-        const group = document.createElement('span');
-        if (mark) group.append(`${mark} `);
-        const starCount = [1, 2, 4, 8].filter(bit => mask & bit).length;
-        descriptions.push(`${mark ? mark + ' ' : ''}${starCount}/${mask & 8 ? 4 : 3}${mask & 16 ? ` · ${t('Blue third star')}` : ''}`);
-        for (let star = 0; star < (mask & 8 ? 4 : 3); star++) {
-          const icon = document.createElement('span');
-          const earned = !!(mask & (1 << star));
-          icon.textContent = earned ? '★' : '☆';
-          if (earned && star === 2 && (mask & 16)) {
-            icon.className = 'blue-third-star';
-          }
-          group.append(icon);
-        }
-        if (stars.childNodes.length) stars.append(' · ');
-        stars.append(group);
-      }
-      button.setAttribute('aria-description', `${t('Stars')} ${descriptions.join(' · ')}`);
+      const stars = storyStars(getStoryAwards(mode, index), 'level-stars');
+      button.setAttribute('aria-description', stars.getAttribute('aria-label')!);
       stars.setAttribute('aria-hidden', 'true');
       button.append(stars);
     }
@@ -472,7 +471,7 @@ export function installSettings(game: Game): void {
     if (suspended) return;
     suspended = ['GameScene', 'FallingScene'].find(scene => game.scene.isActive(scene));
     if (!suspended) return;
-    if (suspended === 'FallingScene' && (game.scene.getScene(suspended) as FallingScene).watchingReplay) {
+    if ((game.scene.getScene(suspended) as FallingScene | GameScene).watchingReplay) {
       suspended = undefined;
       return;
     }
@@ -501,8 +500,10 @@ export function installSettings(game: Game): void {
   };
   game.events.on('return-to-story-map', returnToStoryMap);
   const closeReplay = () => {
+    game.scene.stop('GameScene');
     game.scene.stop('FallingScene');
-    replayMenu();
+    replayMenu(replaySaveMessage);
+    replaySaveMessage = '';
   };
   game.events.on('close-replay', closeReplay);
   window.addEventListener('game-menu', openGameMenu);

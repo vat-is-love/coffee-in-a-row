@@ -11,6 +11,8 @@ export type RuleEffects = {
 };
 
 export type StoryRule = {
+  /** Capture mutable rule data so a replay can restore this turn. */
+  checkpoint(): () => void;
   readonly progress: number;
   readonly secondaryProgress?: number;
   readonly complete?: boolean;

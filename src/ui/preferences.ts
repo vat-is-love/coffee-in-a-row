@@ -11,7 +11,11 @@ export function isGameSpeed(value: unknown): value is GameSpeed {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(gameSpeeds, value);
 }
 export const speedMarks = { normal: '', thoughtful: 'T', meditative: 'M' } as const;
-type Awards = Partial<Record<GameSpeed, number>>;
+export type Awards = Partial<Record<GameSpeed, number>> & { first?: (GameSpeed | null)[] };
+const awardSpeeds = Object.keys(gameSpeeds) as GameSpeed[];
+export function awardSpeed(awards: Awards, star: number): GameSpeed | undefined {
+  return awards.first?.[star] ?? awardSpeeds.find(speed => ((awards[speed] ?? 0) & (1 << star)) !== 0);
+}
 const pendingAwards: Partial<Record<StoryMode, Record<number, Awards>>> = {};
 
 export type Mode = 'classic' | 'falling' | 'zen' | StoryMode;
@@ -98,9 +102,10 @@ export function saveStoryCheckpoint(
   const completed = levelIndex - 1;
   const awards = getStoryAwards(storyMode, completed);
   const earned = 1 | (Number(second) << 1) | (Number(third) << 2) | (Number(fourth) << 3) | (Number(second && third) << 4);
-  if (speed !== 'normal' || fourth || Object.keys(awards).length > 1 || campaignAwards(storyMode)[completed]) {
+  if (speed !== 'normal' || fourth || campaignAwards(storyMode)[completed]) {
+    const first = [0, 1, 2, 3].map(star => awardSpeed(awards, star) ?? (earned & (1 << star) ? speed : null));
     pendingAwards[storyMode] = { ...campaignAwards(storyMode),
-      [completed]: { ...awards, [speed]: (awards[speed] ?? 0) | earned } };
+      [completed]: { ...awards, [speed]: (awards[speed] ?? 0) | earned, first } };
   }
   const missingKey = missingSecondStarKeys[storyMode];
   if (second) {
@@ -232,6 +237,7 @@ const russian: Record<string, string> = {
   'Playback speed': 'Скорость просмотра',
   'Turn': 'Ход',
   'Replays': 'Реплеи',
+  'Received replay': 'Чужой реплей',
   'Open replay link': 'Открыть ссылку на реплей',
   'Open replay file': 'Открыть файл реплея',
   'Invalid or incompatible replay.': 'Реплей повреждён или несовместим с этой версией игры.',

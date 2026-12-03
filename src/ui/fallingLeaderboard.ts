@@ -27,16 +27,16 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}.${Math.floor(ms % 1000 / 100)}`;
 }
 
-export function showClassicLeaderboard(score: number, durationMs: number, restart: () => void, speed: GameSpeed = 'normal'): () => void {
-  return showLeaderboard(score, 0, restart, Math.round(durationMs), false, speed);
+export function showClassicLeaderboard(score: number, durationMs: number, restart: () => void, speed: GameSpeed = 'normal', replay?: HTMLElement): () => void {
+  return showLeaderboard(score, 0, restart, Math.round(durationMs), false, speed, replay);
 }
 
 /** Returns cleanup so scene shutdown also removes the native modal. */
-export function showFallingLeaderboard(score: number, rows: number, restart: () => void, zen = false, speed: GameSpeed = 'normal'): () => void {
-  return showLeaderboard(score, rows, restart, undefined, zen, speed);
+export function showFallingLeaderboard(score: number, rows: number, restart: () => void, zen = false, speed: GameSpeed = 'normal', replay?: HTMLElement): () => void {
+  return showLeaderboard(score, rows, restart, undefined, zen, speed, replay);
 }
 
-function showLeaderboard(score: number, rows: number, restart: () => void, durationMs: number | undefined, zen: boolean, speed: GameSpeed): () => void {
+function showLeaderboard(score: number, rows: number, restart: () => void, durationMs: number | undefined, zen: boolean, speed: GameSpeed, replay?: HTMLElement): () => void {
   const classic = durationMs !== undefined;
   const key = classic ? CLASSIC_RECORDS_KEY : FALLING_RECORDS_KEY;
   const stored = readRecords(key, (value): value is FallingRecord => isRecord(value) &&
@@ -99,6 +99,7 @@ function showLeaderboard(score: number, rows: number, restart: () => void, durat
   const status = dialog.querySelector<HTMLElement>('.leaderboard-save-status')!;
   status.hidden = saved;
   status.textContent = t('This result could not be saved on this device.');
+  if (replay) status.after(replay);
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   installMenuKeyboard(dialog);
   dialog.querySelector('.settings-close')!.addEventListener('click', () => dialog.close());

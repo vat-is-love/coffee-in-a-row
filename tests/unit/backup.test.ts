@@ -35,7 +35,8 @@ test('restore merges results without duplicates and imports settings', () => {
     version: 1, language: 'ru', vibration: false, mode: 'falling', storyMode: true, largeStoryMode: true,
     storyCheckpoint: 3, largeStoryCheckpoint: 2, shadySoulsCheckpoint: 1,
     largeStoryThirdStars: [1], shadySoulsThirdStars: [0], largeStoryMissingSecondStars: [1],
-    shadySoulsBlueThirdStars: [0], storyWithoutLives: true
+    shadySoulsBlueThirdStars: [0], storyWithoutLives: true,
+    storyAwards: { 'story-large': { 0: { normal: 3, meditative: 7, first: ['normal', 'normal', 'meditative', null] } } }
   }));
   const zen = { ...record, zen: true };
   source.setItem(BACKUP_KEYS[1], JSON.stringify([record, zen]));

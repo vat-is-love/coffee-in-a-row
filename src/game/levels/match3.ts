@@ -31,7 +31,7 @@ export type Match3Level = {
 
 export const match3Level = level;
 
-export function startMatch3(description: Match3Level = match3Level) {
+export function startMatch3(description: Match3Level = match3Level, seed = levelSeed(description.random)) {
   const { board, rules, objective, limits, timer } = description;
   const { rows, cols, tileTypes, initial, coating } = board;
   const config: GameConfig = { rows, cols, tileTypes, maxMoves: 0, snow: [] };
@@ -44,7 +44,6 @@ export function startMatch3(description: Match3Level = match3Level) {
       limits.moves !== null || limits.timeMs !== null || timer.startsOn !== 'first_swap_attempt') {
     throw new RangeError('Unsupported Match-3 level rules');
   }
-  const seed = levelSeed(description.random);
   if (initial.kind === 'generated' && 'fill' in initial && initial.fill === 'all_cells' &&
       !initial.allowInitialMatches && initial.requireLegalSwap) {
     return { config, state: initializeGame(config, seed) };

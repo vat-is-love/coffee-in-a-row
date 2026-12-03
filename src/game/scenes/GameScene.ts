@@ -6,6 +6,9 @@ import { createHud, openGameMenu } from '../render/hud';
 import { gameSpeeds, getPreferences, t, vibrate } from '../../ui/preferences';
 import { Scene, GameObjects, Input } from 'phaser';
 import { startMatch3, match3Level } from '../levels/match3';
+import { levelSeed } from '../levels/initial';
+import { competitiveReplayRevision, replayActions, replayControls, replayFingerprint, startReplay, swapDirections,
+  type GameReplay, type ReplayOptions } from '../../ui/replays';
 import {
   simulateMove, areAdjacent, MAX_CASCADES,
   type BoardState, type GameConfig, type Position, type ResolutionFrame
@@ -46,12 +49,27 @@ export class GameScene extends Scene {
   private scoreText!: GameObjects.Text;
   private movesText!: GameObjects.Text;
   private statusText!: GameObjects.Text;
+  private recording?: GameReplay;
+  private playback?: GameReplay;
+  private replayControl?: ReturnType<typeof replayControls>;
+  private replayFrames: { state: BoardState; clearedCells: Set<string>; elapsed: number; movesPlayed: number }[] = [];
+  private playbackIndex = 0;
+  private playbackRate = 1;
+  private playbackPaused = false;
+  private playbackMessage = '';
+  get watchingReplay() { return !!this.playback; }
 
   constructor() { super({ key: 'GameScene' }); }
 
-  create(): void {
+  create({ playback }: { playback?: ReplayOptions } = {}): void {
     this.completed = false;
-    this.speed = getPreferences().gameSpeed;
+    this.playback = playback?.replay;
+    this.recording = undefined;
+    this.playbackIndex = 0;
+    this.playbackRate = 1;
+    this.playbackPaused = false;
+    this.playbackMessage = '';
+    this.speed = this.playback?.speed ?? getPreferences().gameSpeed;
     this.elapsed = 0;
     this.timerStarted = false;
     this.clearedCells = new Set();
@@ -63,9 +81,11 @@ export class GameScene extends Scene {
     this.gesture = null;
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     try {
-      const { config, state } = startMatch3();
+      const seed = this.playback?.seed ?? levelSeed(match3Level.random);
+      const { config, state } = startMatch3(match3Level, seed);
       this.config = config;
       this.state = state;
+      if (!this.playback) this.recording = startReplay('classic', 0, competitiveReplayRevision('classic')!, seed, this.speed);
     } catch (error) {
       console.error('Unable to load Match-3 level', error);
       this.failed = true;
@@ -79,6 +99,7 @@ export class GameScene extends Scene {
     this.createBoardSurface();
     this.activeCell = { row: 0, col: Math.floor(this.config.cols / 2) };
     this.cursor = createBoardCursor(this, this.boardContainer);
+    if (this.playback) this.installReplayControls();
     this.resizeLayout();
     try {
       this.renderBoard();
@@ -110,6 +131,9 @@ export class GameScene extends Scene {
       this.input.off('gameout', this.cancelGesture, this);
       this.input.keyboard?.off('keydown', this.keyDown, this);
       this.gesture = null;
+      this.replayControl?.remove();
+      this.replayControl = undefined;
+      this.replayFrames = [];
     });
   }
 
@@ -128,14 +152,23 @@ export class GameScene extends Scene {
   }
 
   update(_time: number, delta: number): void {
-    if (!this.timerStarted || this.failed || this.completed || document.hidden) return;
+    if (this.failed) return;
+    if (this.playback) {
+      if (this.playbackPaused || this.playbackMessage || document.hidden) return;
+      this.elapsed += delta * this.playbackRate;
+      const next = this.playback.turns[this.playbackIndex];
+      if (!this.isProcessing && next && this.elapsed >= next[0]) void this.playReplayTurn();
+      this.updateProgress();
+      return;
+    }
+    if (!this.timerStarted || this.completed || document.hidden) return;
     this.elapsed += delta;
     this.updateProgress();
   }
 
   private createHUD(): void {
     this.hudContainer?.destroy();
-    const hud = createHud(this, t('Match three'), this.completed ? () => this.scene.restart() : undefined);
+    const hud = createHud(this, t('Match three'), this.completed && !this.playback ? () => this.scene.restart() : undefined, !this.playback);
     this.hudContainer = hud.container;
     this.scoreText = hud.score;
     this.movesText = hud.progress;
@@ -150,7 +183,7 @@ export class GameScene extends Scene {
     this.createHUD();
     const boardWidth = this.config.cols * TILE_SIZE;
     const boardHeight = this.config.rows * TILE_SIZE;
-    const availableHeight = Math.max(1, height - HUD_BOTTOM - VIEW_MARGIN * 2);
+    const availableHeight = Math.max(1, height - HUD_BOTTOM - VIEW_MARGIN * 2 - (this.replayControl?.height ?? 0));
     const scale = Math.min(1.15, (width - 24) / (boardWidth + 24), availableHeight / (boardHeight + 24));
     this.boardContainer.setScale(scale).setPosition(
       (width - boardWidth * scale) / 2,
@@ -163,6 +196,87 @@ export class GameScene extends Scene {
     this.updateProgress();
     this.scoreText.setText(`${t('Score')}: ${this.state.score}`);
     this.statusText.setText(this.failed ? t('Board error. Reload to try again.') : message);
+  }
+
+  private installReplayControls(): void {
+    this.saveReplayFrame();
+    this.replayControl = replayControls({
+      toggle: () => { this.playbackPaused = !this.playbackPaused; this.refreshReplayControls(); },
+      first: () => this.restoreReplayFrame(0),
+      previous: () => this.restoreReplayFrame(this.playbackIndex - 1),
+      next: () => { this.playbackPaused = true; void this.playReplayTurn(); },
+      speed: rate => { this.playbackRate = rate; },
+      close: () => this.game.events.emit('close-replay')
+    });
+    this.refreshReplayControls();
+  }
+
+  private refreshReplayControls(): void {
+    this.replayControl?.update(this.playbackIndex, this.playback!.turns.length, this.playbackPaused,
+      this.playbackRate, this.isProcessing, this.playbackMessage);
+  }
+
+  private saveReplayFrame(): void {
+    this.replayFrames[this.playbackIndex] = {
+      state: this.state, clearedCells: new Set(this.clearedCells), elapsed: this.elapsed, movesPlayed: this.movesPlayed
+    };
+  }
+
+  private restoreReplayFrame(index: number): void {
+    const frame = this.replayFrames[index];
+    if (this.isProcessing || !frame) return;
+    this.state = frame.state;
+    this.clearedCells = new Set(frame.clearedCells);
+    this.elapsed = frame.elapsed;
+    this.movesPlayed = frame.movesPlayed;
+    this.playbackIndex = index;
+    this.playbackMessage = '';
+    this.playbackPaused = true;
+    this.completed = this.failed = false;
+    this.renderBoard();
+    this.drawCoating();
+    this.updateHUD('');
+    this.refreshReplayControls();
+  }
+
+  private async playReplayTurn(): Promise<void> {
+    if (this.isProcessing || this.playbackMessage || !this.playback) return;
+    const turn = this.playback.turns[this.playbackIndex];
+    if (!turn) return;
+    const [time, row, col, direction] = turn;
+    const [dr, dc] = swapDirections[direction];
+    const a = this.board[row]?.[col];
+    const b = this.board[row + dr]?.[col + dc];
+    if (a && b) {
+      this.elapsed = time;
+      this.playbackIndex++;
+      const swap = this.attemptSwap(a, b);
+      this.refreshReplayControls();
+      await swap;
+    }
+    const atEnd = this.playbackIndex === this.playback.turns.length;
+    if (!a || !b || this.failed || this.completed || atEnd) {
+      const valid = !this.failed && this.completed && atEnd && this.replayResultHash() === this.playback.end;
+      this.playbackMessage = t(valid ? 'Replay complete.' : 'Invalid or incompatible replay.');
+      this.playbackPaused = true;
+      if (valid) {
+        this.elapsed = this.playback.durationMs!;
+        this.updateHUD('');
+      }
+    } else this.saveReplayFrame();
+    this.refreshReplayControls();
+  }
+
+  private replayResultHash(): string {
+    return replayFingerprint([this.state, [...this.clearedCells]]);
+  }
+
+  private finishRecording(): HTMLElement | undefined {
+    if (!this.recording) return;
+    this.recording.outcome = 'won';
+    this.recording.end = this.replayResultHash();
+    this.recording.durationMs = Math.round(this.elapsed);
+    return replayActions(this.recording);
   }
 
   private updateProgress(): void {
@@ -188,6 +302,7 @@ export class GameScene extends Scene {
   }
 
   private pointerDown(pointer: Input.Pointer): void {
+    if (this.playback) return;
     showBoardCursor(this.boardContainer, this.cursor, null);
     if (this.isProcessing || this.failed || this.completed || this.gesture) return;
     const tile = this.tileAt(pointer.x, pointer.y);
@@ -237,11 +352,12 @@ export class GameScene extends Scene {
   }
 
   private refreshCursor(): void {
-    const visible = this.registry.get('keyboardInput') && !this.failed && !this.completed;
+    const visible = !this.playback && this.registry.get('keyboardInput') && !this.failed && !this.completed;
     showBoardCursor(this.boardContainer, this.cursor, visible ? this.activeCell : null);
   }
 
   private keyDown(event: KeyboardEvent): void {
+    if (this.playback) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       if (!event.repeat) openGameMenu();
@@ -266,7 +382,8 @@ export class GameScene extends Scene {
 
   private animate(targets: GameObjects.Image | GameObjects.Image[], values: object, duration: number): Promise<void> {
     return new Promise(resolve => {
-      this.tweens.add({ targets, ...values, duration: this.reducedMotion ? 1 : duration * gameSpeeds[this.speed], ease: 'Cubic.easeOut', onComplete: () => resolve() });
+      this.tweens.add({ targets, ...values, duration: this.reducedMotion ? 1 : duration * gameSpeeds[this.speed] / this.playbackRate,
+        ease: 'Cubic.easeOut', onComplete: () => resolve() });
     });
   }
 
@@ -274,6 +391,10 @@ export class GameScene extends Scene {
     if (this.isProcessing || this.failed || this.completed) return;
     this.timerStarted = true;
     this.isProcessing = true;
+    if (this.recording) {
+      const direction = swapDirections.findIndex(([dr, dc]) => b.row - a.row === dr && b.col - a.col === dc);
+      this.recording.turns.push([Math.round(this.elapsed), a.row, a.col, direction]);
+    }
     this.refreshCursor();
     this.clearSelection();
     this.cancelGesture();
@@ -306,8 +427,10 @@ export class GameScene extends Scene {
         this.completed = true;
         this.clearSelection();
         this.createHUD();
-        const cleanup = showClassicLeaderboard(this.state.score, this.elapsed, () => this.scene.restart(), this.speed);
-        this.events.once('shutdown', cleanup);
+        if (!this.playback) {
+          const cleanup = showClassicLeaderboard(this.state.score, this.elapsed, () => this.scene.restart(), this.speed, this.finishRecording());
+          this.events.once('shutdown', cleanup);
+        }
       }
       this.updateHUD(result.gameOver === 'reshuffle' ? t('Board shuffled · Keep playing') : t('Swipe or tap two tiles · Shift + Arrow swaps'));
     } catch (error) { this.showError(error); }
@@ -318,7 +441,7 @@ export class GameScene extends Scene {
   }
 
   private async playFrame(frame: ResolutionFrame): Promise<void> {
-    vibrate('match');
+    if (!this.playback) vibrate('match');
     const cleared = new Set(frame.matches.flatMap(match => match.tiles.map(pos => `${pos.row},${pos.col}`)));
     const removed = this.board.flat().filter(tile => cleared.has(`${tile.row},${tile.col}`));
     await this.animate(removed.map(tile => tile.sprite), { scaleX: 0, scaleY: 0, alpha: 0 }, 170);

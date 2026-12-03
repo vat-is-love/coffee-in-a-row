@@ -3,6 +3,10 @@ function marker(state, { groupTile }) {
   let progress = 0;
   let imperfect = false;
   return {
+    checkpoint() {
+      const saved = [progress, imperfect];
+      return () => { [progress, imperfect] = saved; };
+    },
     get progress() { return progress; },
     get imperfect() { return imperfect; },
     canTarget: ({ grid }, { row, col }) => grid[row][col] === groupTile,

@@ -1,5 +1,7 @@
-import type { StoryConfig, StoryMode } from '../game/levels/story';
-import { isGameSpeed, t, type GameSpeed } from './preferences';
+import type { StoryConfig } from '../game/levels/story';
+import { match3Level } from '../game/levels/match3';
+import { fallingLevel } from '../game/logic/falling';
+import { isGameSpeed, t, type GameSpeed, type Mode } from './preferences';
 
 // Bump the format when engine changes make recorded turns incompatible.
 const replayVersion = 1;
@@ -8,11 +10,12 @@ const maxLinkLength = 16000;
 const replayKey = 'coffee-story-replays';
 export const replayHash = '#replay=';
 
-// A negative row records a timed or manually triggered drop.
+// Falling rows use -1 for a drop. Classic swaps use flags for direction.
 export type ReplayTurn = [time: number, row: number, col: number, flags: number];
-export type StoryReplay = {
+export const swapDirections = [[-1, 0], [0, 1], [1, 0], [0, -1]] as const;
+export type GameReplay = {
   version: number;
-  campaign: StoryMode;
+  campaign: Mode;
   level: number;
   revision: string;
   seed: number;
@@ -21,7 +24,10 @@ export type StoryReplay = {
   turns: ReplayTurn[];
   outcome: 'won' | 'lost';
   end: string;
+  durationMs?: number;
 };
+export type ReplayOptions = { replay: GameReplay };
+type SavedReplay = { replay: GameReplay; received: boolean };
 
 export function replayFingerprint(value: unknown): string {
   let hash = 2166136261;
@@ -36,33 +42,47 @@ export function replayRevision(config: StoryConfig, level: number): string {
   return replayFingerprint([config.levels[level], config.thirdStar, config.withoutLives, config.replayRevision]);
 }
 
-export function startReplay(campaign: StoryMode, config: StoryConfig, level: number, seed: number, speed: GameSpeed, withoutLives: boolean): StoryReplay {
-  return { version: replayVersion, campaign, level, revision: replayRevision(config, level),
+export function matchesReplayRevision(config: StoryConfig, replay: GameReplay): boolean {
+  return replayRevision(config, replay.level) === replay.revision || (!!config.compatibleReplayRevision &&
+    replayRevision({ ...config, replayRevision: config.compatibleReplayRevision }, replay.level) === replay.revision);
+}
+
+export function competitiveReplayRevision(mode: Mode): string | undefined {
+  if (mode === 'classic' || mode === 'falling' || mode === 'zen') {
+    return replayFingerprint([mode, mode === 'classic' ? match3Level : fallingLevel]);
+  }
+}
+
+export function startReplay(campaign: Mode, level: number, revision: string, seed: number, speed: GameSpeed, withoutLives = false): GameReplay {
+  return { version: replayVersion, campaign, level, revision,
     seed, speed, withoutLives, turns: [], outcome: 'lost', end: '' };
 }
 
-export function parseReplay(raw: string): StoryReplay {
+export function parseReplay(raw: string): GameReplay {
   if (raw.length > maxFileBytes) throw new Error('Replay too large');
-  const replay = JSON.parse(raw) as StoryReplay;
+  const replay = JSON.parse(raw) as GameReplay;
   const uint = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
-  if (!replay || replay.version !== replayVersion || !['story-large', 'shady-souls', 'bonus-story'].includes(replay.campaign) ||
+  if (!replay || replay.version !== replayVersion || !['story-large', 'shady-souls', 'bonus-story', 'classic', 'falling', 'zen'].includes(replay.campaign) ||
       !uint(replay.level, 10000) || typeof replay.revision !== 'string' || !/^[a-f0-9]{8}$/.test(replay.revision) || !uint(replay.seed, 0xffffffff) ||
       !isGameSpeed(replay.speed) || typeof replay.withoutLives !== 'boolean' || !Array.isArray(replay.turns) ||
       !['won', 'lost'].includes(replay.outcome) || typeof replay.end !== 'string' || !/^[a-f0-9]{8}$/.test(replay.end) || !replay.turns.length) {
     throw new Error('Invalid replay');
   }
+  const classic = replay.campaign === 'classic';
+  if (classic && (replay.outcome !== 'won' || !uint(replay.durationMs!, 0xffffffff))) throw new Error('Invalid classic result');
   let previous = 0;
   for (const turn of replay.turns) {
     if (!Array.isArray(turn) || turn.length !== 4 || !uint(turn[0], 0xffffffff) || turn[0] < previous ||
         !uint(turn[2], 255) || !uint(turn[3], 3) ||
-        (turn[1] === -1 ? turn[2] !== 0 || turn[3] !== 0 : !uint(turn[1], 255))) throw new Error('Invalid turn');
+        (turn[1] === -1 && !classic ? turn[2] !== 0 || turn[3] !== 0 : !uint(turn[1], 255))) throw new Error('Invalid turn');
     previous = turn[0];
   }
-  const { version, campaign, level, revision, seed, speed, withoutLives, turns, outcome, end } = replay;
-  return { version, campaign, level, revision, seed, speed, withoutLives, turns, outcome, end };
+  if (classic && replay.durationMs! < previous) throw new Error('Invalid classic duration');
+  const { version, campaign, level, revision, seed, speed, withoutLives, turns, outcome, end, durationMs } = replay;
+  return { version, campaign, level, revision, seed, speed, withoutLives, turns, outcome, end, ...(classic ? { durationMs } : {}) };
 }
 
-export async function replayFromHash(hash: string): Promise<StoryReplay> {
+export async function replayFromHash(hash: string): Promise<GameReplay> {
   if (!hash.startsWith(replayHash) || hash.length > maxLinkLength) throw new Error('Invalid replay link');
   const payload = hash.slice(replayHash.length);
   const zipped = payload.startsWith('.');
@@ -93,30 +113,59 @@ async function fittingReplayLink(raw: string): Promise<string | undefined> {
   return url.hash.length <= maxLinkLength ? url.href : undefined;
 }
 
-export function savedReplays(): StoryReplay[] {
+export function savedReplays(): SavedReplay[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(replayKey) ?? '[]');
     return Array.isArray(stored) ? stored.flatMap(entry => {
-      try { return [parseReplay(JSON.stringify(entry))]; } catch { return []; }
+      try { return [{ replay: parseReplay(JSON.stringify(entry)), received: entry.received === true }]; } catch { return []; }
     }) : [];
   } catch { return []; }
 }
 
-export function removeSavedReplay(replay: StoryReplay): void {
-  const raw = JSON.stringify(replay);
-  localStorage.setItem(replayKey, JSON.stringify(savedReplays().filter(other => JSON.stringify(other) !== raw)));
+function writeReplays(entries: SavedReplay[]): void {
+  localStorage.setItem(replayKey, JSON.stringify(entries.map(({ replay, received }) =>
+    received ? { ...replay, received: true } : replay)));
 }
 
-function button(label: string, action: () => void, parent: HTMLElement): HTMLButtonElement {
+export function saveReplay(replay: GameReplay, received = false): void {
+  const raw = JSON.stringify(replay);
+  const normalized = parseReplay(raw);
+  const key = JSON.stringify(normalized);
+  const saved = savedReplays();
+  const existing = saved.find(entry => JSON.stringify(entry.replay) === key);
+  if (existing) {
+    if (existing.received && !received) {
+      existing.received = false;
+      writeReplays(saved);
+    }
+  } else {
+    writeReplays([{ replay: normalized, received }, ...saved]);
+  }
+}
+
+export function removeSavedReplay(replay: GameReplay): void {
+  const raw = JSON.stringify(replay);
+  writeReplays(savedReplays().filter(entry => JSON.stringify(entry.replay) !== raw));
+}
+
+function button(label: string, action: () => void, parent: HTMLElement, iconPath?: string): HTMLButtonElement {
   const control = document.createElement('button');
   control.type = 'button';
-  control.textContent = t(label);
+  const text = t(label);
+  if (iconPath) {
+    control.setAttribute('aria-label', text);
+    control.title = text;
+    control.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none"
+      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${iconPath}"/></svg>`;
+  } else {
+    control.textContent = text;
+  }
   control.addEventListener('click', action);
   parent.append(control);
   return control;
 }
 
-export function replayActions(replay: StoryReplay, allowSave = true): HTMLElement {
+export function replayActions(replay: GameReplay, allowSave = true): HTMLElement {
   const actions = document.createElement('div');
   actions.className = 'settings-actions replay-actions';
   const raw = JSON.stringify(replay);
@@ -124,12 +173,10 @@ export function replayActions(replay: StoryReplay, allowSave = true): HTMLElemen
   status.setAttribute('role', 'status');
   if (allowSave) button('Save replay', () => {
     try {
-      parseReplay(raw);
-      const saved = savedReplays();
-      if (!saved.some(other => JSON.stringify(other) === raw)) localStorage.setItem(replayKey, JSON.stringify([replay, ...saved]));
+      saveReplay(replay);
       status.textContent = t('Replay saved.');
     } catch { status.textContent = t('Could not save this replay.'); }
-  }, actions);
+  }, actions, 'M4 3h13l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M7 3v6h9V3 M7 21v-8h10v8');
   let link: string | undefined;
   const share = button('Share replay link', async () => {
     if (!link) return;
@@ -148,7 +195,7 @@ export function replayActions(replay: StoryReplay, allowSave = true): HTMLElemen
       status.replaceChildren(field);
       field.select();
     }
-  }, actions);
+  }, actions, allowSave ? 'M12 16V3m-4 4 4-4 4 4 M7 11H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2' : undefined);
   share.disabled = true;
   const useFile = () => { share.hidden = true; status.textContent = t('Share this long replay as a file.'); };
   void fittingReplayLink(raw).then(url => {
@@ -174,7 +221,7 @@ export function replayControls(actions: { toggle: () => void; first: () => void;
   bar.className = 'replay-controls';
   bar.setAttribute('aria-label', t('Replay controls'));
   const toggle = button('Pause replay', actions.toggle, bar);
-  button('Restart replay', actions.first, bar);
+  const first = button('Restart replay', actions.first, bar);
   const previous = button('Previous turn', actions.previous, bar);
   const next = button('Next turn', actions.next, bar);
   const speed = document.createElement('select');
@@ -187,12 +234,14 @@ export function replayControls(actions: { toggle: () => void; first: () => void;
   bar.append(status);
   document.body.append(bar);
   return {
+    get height() { return bar.offsetHeight; },
     remove: () => bar.remove(),
-    update(index: number, count: number, paused: boolean, rate: number, message = '') {
+    update(index: number, count: number, paused: boolean, rate: number, busy: boolean, message = '') {
       toggle.textContent = t(paused ? 'Play replay' : 'Pause replay');
       toggle.disabled = index === count || !!message;
-      previous.disabled = index === 0;
-      next.disabled = index === count || !!message;
+      first.disabled = busy;
+      previous.disabled = busy || index === 0;
+      next.disabled = busy || index === count || !!message;
       speed.value = String(rate);
       status.textContent = message || `${t('Turn')} ${index} / ${count}`;
     }

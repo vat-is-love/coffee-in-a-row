@@ -3,7 +3,7 @@ import { installPauseMask } from '../render/pauseMask';
 import { createBoardCursor, createBoardSurface, showBoardCursor } from '../render/boardSurface';
 import { createHud, openGameMenu } from '../render/hud';
 import { createStoryLives, renderStoryLives, rowsPerLife, storyLives } from '../render/storyLives';
-import { gameSpeeds, getPreferences, saveStoryCheckpoint, speedMarks, t, vibrate } from '../../ui/preferences';
+import { gameSpeeds, getPreferences, saveStoryCheckpoint, t, vibrate } from '../../ui/preferences';
 import { Scene, GameObjects, Input, type Textures } from 'phaser';
 import { fallingLevel, createFalling, clearAt, ensureGroup, findRemoval, addFallingRow, recoverOverflow, rowInterval, ROW_CLEAR_ITEM, COLUMN_CLEAR_ITEM, BOMB_ITEM, STORY_ITEM, RECRUIT_TILE, BUFF_TILES, turnDuration, type FallingLevel, type FallingState } from '../logic/falling';
 import { getStoryConfig, isStoryMode, loadStory, storyTitle, type StoryChallenge, type StoryChallengeEvent } from '../levels/story';
@@ -17,9 +17,10 @@ import { drawStoryIcon } from '../render/storyIcons';
 import type { RuleEffects, StoryRule } from '../levels/storyRule';
 import { SeededRNG } from '../logic/rng';
 import { levelSeed } from '../levels/initial';
-import { replayActions, replayControls, replayFingerprint, startReplay, type StoryReplay } from '../../ui/replays';
+import { competitiveReplayRevision, replayActions, replayControls, replayFingerprint, replayRevision, startReplay,
+  type GameReplay, type ReplayOptions } from '../../ui/replays';
+import { storyStars } from '../../ui/storyStars';
 
-type ReplayOptions = { replay: StoryReplay; seek?: number; rate?: number };
 type TileView = Position & { sprite: GameObjects.Image };
 const previewHoldMs = 150;
 const maxLifeCharge = storyLives * rowsPerLife;
@@ -64,7 +65,7 @@ export class FallingScene extends Scene {
   private challengeProgress = 0;
   private secretProgress = 0;
   private speed = getPreferences().gameSpeed;
-  private recording?: StoryReplay;
+  private recording?: GameReplay;
   private playback?: ReplayOptions;
   private replayControl?: ReturnType<typeof replayControls>;
   private playbackIndex = 0;
@@ -73,6 +74,8 @@ export class FallingScene extends Scene {
   private playbackRate = 1;
   private playbackPaused = false;
   private playbackMessage = '';
+  private playbackStars?: number;
+  private replayFrames: (() => void)[] = [];
   get watchingReplay() { return !!this.playback; }
   private get timeScale() { return gameSpeeds[this.speed]; }
   private get animationScale() { return this.timeScale / this.playbackRate; }
@@ -133,7 +136,9 @@ export class FallingScene extends Scene {
     this.playbackDrop = playback?.replay.turns.findIndex(turn => turn[1] === -1) ?? -1;
     this.playbackPaused = false;
     this.playbackMessage = '';
-    this.playbackRate = playback?.rate ?? 1;
+    this.playbackStars = undefined;
+    this.replayFrames = [];
+    this.playbackRate = 1;
     this.speed = playback?.replay.speed ?? getPreferences().gameSpeed;
     this.recording = undefined;
     try {
@@ -146,7 +151,9 @@ export class FallingScene extends Scene {
       const seed = playback?.replay.seed ?? levelSeed(this.level.random);
       this.state = createFalling(seed, this.level);
       if (!playback && config && this.storyStage && isStoryMode(mode)) {
-        this.recording = startReplay(mode, config, levelIndex, seed, this.speed, this.withoutLives);
+        this.recording = startReplay(mode, levelIndex, replayRevision(config, levelIndex), seed, this.speed, this.withoutLives);
+      } else if (!playback && (mode === 'falling' || mode === 'zen')) {
+        this.recording = startReplay(mode, 0, competitiveReplayRevision(mode)!, seed, this.speed);
       }
       const random = new SeededRNG(this.state.seed);
       this.rule = this.storyStage?.createRule?.(this.state, {
@@ -182,33 +189,16 @@ export class FallingScene extends Scene {
     this.pendingTile = null;
     this.settlingPreview = null;
     this.removingTiles.clear();
-    this.board = [];
-    this.highlights = [];
+    this.toolArmed = false;
+    this.toolCharges = this.stageTool?.charges ?? 0;
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.boardContainer = this.add.container(0, 0);
-    const surface = createBoardSurface(this, this.level.board);
-    this.danger = this.add.graphics();
-    this.boardContainer.add([surface, this.danger]);
     this.createStoryIcons();
-    this.createGoalOverlay();
-    this.renderBoard();
-    this.drawGoalOverlay();
-    this.createBoardFooter();
-    const firstRow = this.board.findIndex(row => row.some(Boolean));
-    const center = (this.level.board.cols - 1) / 2;
-    const top = this.board[firstRow]?.filter(tile => tile !== null) ?? [];
-    const initial = top.reduce<TileView | null>((best, tile) =>
-      !best || Math.abs(tile.col - center) <= Math.abs(best.col - center) ? tile : best, null);
-    this.selected = { row: initial?.row ?? 0, col: initial?.col ?? Math.ceil(center) };
-    this.cursor = createBoardCursor(this, this.boardContainer);
-    this.refreshCursor();
-    this.pendingOutline = this.add.graphics();
-    this.boardContainer.add(this.pendingOutline);
+    this.createBoardView();
     this.syncPauseMask = installPauseMask(this, () => [this.boardContainer, this.previewContainer],
       () => !this.briefingOpen && this.sys.isPaused(),
       () => this.gameOver || this.failed, this.reducedMotion);
     this.layout();
-    if (playback) this.installReplayControls(playback);
+    if (playback) this.installReplayControls();
     this.input.on('pointerup', this.click, this);
     this.input.on('pointermove', this.hover, this);
     this.input.keyboard?.on('keydown', this.keyDown, this);
@@ -274,49 +264,73 @@ export class FallingScene extends Scene {
     if (this.remaining === 0 && !this.isProcessing) void this.dropRow();
   }
 
-  private installReplayControls(playback: ReplayOptions): void {
-    const seek = (turn: number) => {
-      if (this.isProcessing) return;
-      this.scene.restart({ levelIndex: this.levelIndex, skipBriefing: true,
-        playback: { replay: playback.replay, seek: turn, rate: this.playbackRate } });
-    };
+  private installReplayControls(): void {
+    this.saveReplayFrame();
     this.replayControl = replayControls({
       toggle: () => { this.playbackPaused = !this.playbackPaused; this.refreshReplayControls(); },
-      first: () => seek(0),
-      previous: () => seek(Math.max(0, this.playbackIndex - 1)),
-      next: () => { this.playbackPaused = true; this.playReplayTurn(); },
+      first: () => this.restoreReplayFrame(0),
+      previous: () => this.restoreReplayFrame(this.playbackIndex - 1),
+      next: () => { this.playbackPaused = true; void this.playReplayTurn(); },
       speed: rate => { this.playbackRate = rate; },
       close: () => this.game.events.emit('close-replay')
     });
     this.events.once('shutdown', () => {
       this.replayControl?.remove();
       this.replayControl = undefined;
+      this.replayFrames = [];
     });
     this.refreshReplayControls();
   }
 
   private refreshReplayControls(): void {
     if (this.playback) this.replayControl?.update(this.playbackIndex, this.playback.replay.turns.length,
-      this.playbackPaused, this.playbackRate, this.playbackMessage);
+      this.playbackPaused, this.playbackRate, this.isProcessing, this.playbackMessage);
+  }
+
+  private saveReplayFrame(): void {
+    const state = structuredClone(this.state);
+    const frame = {
+      elapsed: this.elapsed, remaining: this.remaining, playbackDrop: this.playbackDrop,
+      previewRow: [...this.previewRow], cleared: this.cleared, buffUsed: this.buffUsed,
+      challengeProgress: this.challengeProgress, secretProgress: this.secretProgress,
+      lifeCharge: this.lifeCharge, displayedLifeCharge: this.displayedLifeCharge, lifeLost: this.lifeLost,
+      toolCharges: this.toolCharges, toolArmed: this.toolArmed
+    };
+    const restoreGoal = this.goal?.checkpoint();
+    const restoreRule = this.rule?.checkpoint();
+    this.replayFrames[this.playbackIndex] = () => {
+      Object.assign(this, frame);
+      this.state = structuredClone(state);
+      restoreGoal?.();
+      restoreRule?.();
+    };
+  }
+
+  private restoreReplayFrame(index: number): void {
+    if (this.isProcessing || !this.replayFrames[index]) return;
+    this.replayFrames[index]();
+    this.replayFrames.length = index + 1;
+    this.playbackIndex = index;
+    this.playbackTime = this.elapsed;
+    this.playbackPaused = true;
+    this.playbackMessage = '';
+    this.playbackStars = undefined;
+    this.gameOver = false;
+    this.tweens.killTweensOf(this.boardContainer.list);
+    this.boardContainer.destroy();
+    this.createBoardView();
+    this.layout();
+    this.refreshReplayControls();
   }
 
   private updateReplay(delta: number): void {
     const playback = this.playback!;
     if (this.playbackMessage) return;
-    if (!this.playbackPaused && playback.seek === undefined) this.playbackTime += delta * this.playbackRate / this.timeScale;
-    if (this.isProcessing) return;
-    if (playback.seek !== undefined) {
-      if (this.playbackIndex < playback.seek) {
-        this.playReplayTurn();
-        return;
-      }
-      playback.seek = undefined;
-      this.playbackPaused = true;
-      this.refreshReplayControls();
-    }
     if (this.playbackPaused) return;
+    this.playbackTime += delta * this.playbackRate / this.timeScale;
+    if (this.isProcessing) return;
     const next = playback.replay.turns[this.playbackIndex];
-    if (!next || this.playbackTime >= next[0]) this.playReplayTurn();
+    if (!next || this.playbackTime >= next[0]) void this.playReplayTurn();
     else {
       const nextDrop = playback.replay.turns[this.playbackDrop];
       this.remaining = nextDrop ? Math.max(0, nextDrop[0] - this.playbackTime) : Infinity;
@@ -325,7 +339,7 @@ export class FallingScene extends Scene {
     }
   }
 
-  private playReplayTurn(): void {
+  private async playReplayTurn(): Promise<void> {
     if (this.isProcessing || this.gameOver || !this.playback || this.playbackMessage) return;
     const turn = this.playback.replay.turns[this.playbackIndex];
     if (!turn) {
@@ -334,20 +348,30 @@ export class FallingScene extends Scene {
     }
     const [time, row, col, flags] = turn;
     this.elapsed = time;
-    if (this.playbackPaused || this.playback.seek !== undefined) this.playbackTime = time;
+    if (this.playbackPaused) this.playbackTime = time;
     this.playbackIndex++;
+    let action: Promise<void>;
     if (row < 0) {
       const turns = this.playback.replay.turns;
       this.playbackDrop = this.playbackIndex;
       while (this.playbackDrop < turns.length && turns[this.playbackDrop][1] !== -1) this.playbackDrop++;
-      if (this.level.refillAfterRemoval) this.endReplayPlayback();
-      else void this.dropRow();
+      if (this.level.refillAfterRemoval) {
+        this.endReplayPlayback();
+        return;
+      }
+      action = this.dropRow();
     } else {
       this.remaining = Infinity;
       this.toolArmed = !!(flags & 1);
-      void this.remove({ row, col }, !!(flags & 2));
+      action = this.remove({ row, col }, !!(flags & 2));
     }
     if (!this.isProcessing && !this.gameOver) this.endReplayPlayback();
+    this.refreshReplayControls();
+    await action;
+    if (!this.gameOver) {
+      if (this.playbackIndex === this.playback.replay.turns.length) this.endReplayPlayback();
+      else this.saveReplayFrame();
+    }
     this.refreshReplayControls();
   }
 
@@ -355,20 +379,44 @@ export class FallingScene extends Scene {
     return replayFingerprint([this.state, this.storyProgress, this.lifeCharge, this.lifeLost, this.challengeProgress, this.secretProgress]);
   }
 
-  private finishRecording(outcome: StoryReplay['outcome']) {
+  private finishRecording(outcome: GameReplay['outcome']) {
     if (!this.recording) return;
     this.recording.outcome = outcome;
     this.recording.end = this.replayResultHash();
     return replayActions(this.recording);
   }
 
-  private endReplayPlayback(outcome?: StoryReplay['outcome']): void {
+  private endReplayPlayback(outcome?: GameReplay['outcome'], stars = 0): void {
     const replay = this.playback!.replay;
     const valid = outcome === replay.outcome && this.playbackIndex === replay.turns.length && this.replayResultHash() === replay.end;
     this.gameOver = true;
     this.playbackPaused = true;
     this.playbackMessage = t(valid ? 'Replay complete.' : 'Invalid or incompatible replay.');
+    this.playbackStars = valid && this.storyStage ? stars : undefined;
+    this.updateHUD();
     this.refreshReplayControls();
+  }
+
+  private createBoardView(): void {
+    this.board = [];
+    this.highlights = [];
+    this.boardContainer = this.add.container(0, 0);
+    const surface = createBoardSurface(this, this.level.board);
+    this.danger = this.add.graphics();
+    this.boardContainer.add([surface, this.danger]);
+    this.createGoalOverlay();
+    this.renderBoard();
+    this.createBoardFooter();
+    const firstRow = this.board.findIndex(row => row.some(Boolean));
+    const center = (this.level.board.cols - 1) / 2;
+    const top = this.board[firstRow]?.filter(tile => tile !== null) ?? [];
+    const initial = top.reduce<TileView | null>((best, tile) =>
+      !best || Math.abs(tile.col - center) <= Math.abs(best.col - center) ? tile : best, null);
+    this.selected = { row: initial?.row ?? 0, col: initial?.col ?? Math.ceil(center) };
+    this.cursor = createBoardCursor(this, this.boardContainer);
+    this.refreshCursor();
+    this.pendingOutline = this.add.graphics();
+    this.boardContainer.add(this.pendingOutline);
   }
 
   private renderBoard(): void {
@@ -462,8 +510,6 @@ export class FallingScene extends Scene {
   private createBoardFooter(): void {
     const stage = this.storyStage;
     const y = this.boardHeight + 37;
-    this.toolArmed = false;
-    this.toolCharges = this.stageTool?.charges ?? 0;
     this.toolIcon = undefined;
     this.toolCounter = undefined;
     if (stage?.footerIcon) {
@@ -646,7 +692,8 @@ export class FallingScene extends Scene {
       buffs?.includes('bomb') ? 'Lightning clears lines · Bombs clear nearby tiles' :
       buffs?.includes('vertical') ? 'Tap lightning to clear its row or column' :
       buffs ? 'Tap the lightning tile to clear its row' : refill ? 'Tap groups of 2+' : 'Tap groups of 2+ · Empty columns move to center';
-    this.statusText.setText(this.storyGoalReached ? '' :
+    if (this.playbackStars !== undefined) this.statusText.setFontSize(15).setColor('#ffc766').setY(81);
+    this.statusText.setText(this.playbackStars !== undefined ? `★ ${t('Stars')}: ${this.playbackStars}` : this.storyGoalReached ? '' :
       this.gameOver ? stage?.defeatText?.[language] ?? t('Board full · Restart to try again') :
       this.isProcessing ? t('Settling…') :
       stage?.tool && this.toolArmed ? stage.tool.label[language] :
@@ -787,7 +834,7 @@ export class FallingScene extends Scene {
 
   private animate(targets: GameObjects.Image[], values: object, duration: number): Promise<void> {
     if (!targets.length) return Promise.resolve();
-    return new Promise(resolve => this.tweens.add({ targets, ...values, duration: this.reducedMotion || this.playback?.seek !== undefined ? 1 : duration * this.animationScale, ease: 'Cubic.easeOut', onComplete: () => resolve() }));
+    return new Promise(resolve => this.tweens.add({ targets, ...values, duration: this.reducedMotion ? 1 : duration * this.animationScale, ease: 'Cubic.easeOut', onComplete: () => resolve() }));
   }
 
   private async flipTile(view: TileView, color: number, onFlip?: () => void): Promise<void> {
@@ -801,7 +848,7 @@ export class FallingScene extends Scene {
   }
 
   private spinAway(targets: GameObjects.Image[], duration: number): Promise<void> {
-    if (this.reducedMotion || this.playback?.seek !== undefined) return this.animate(targets, { alpha: 0 }, 1);
+    if (this.reducedMotion) return this.animate(targets, { alpha: 0 }, 1);
     return new Promise(resolve => {
       this.tweens.addCounter({
         from: 0, to: 1, duration: duration * this.animationScale, ease: 'Linear',
@@ -826,7 +873,7 @@ export class FallingScene extends Scene {
   }
 
   private async playTool(pos: Position): Promise<void> {
-    if (!this.toolIcon || this.reducedMotion || this.playback?.seek !== undefined) return;
+    if (!this.toolIcon || this.reducedMotion) return;
     const { x, y } = this.toolIcon;
     const targetX = pos.col * 64 + 32;
     const targetY = pos.row * 64 + 32;
@@ -936,7 +983,7 @@ export class FallingScene extends Scene {
       const axis = rowClear ? 'col' : 'row';
       const step = turnMs * 0.30 / Math.max(1, (rowClear ? cols : rows) - 1);
       await Promise.all(removed.map(tile => this.animate([tile.sprite], {
-        alpha: 0, scaleX: 0.25, scaleY: 0.25, delay: Math.abs(tile[axis] - pos[axis]) * step * (this.playback?.seek !== undefined ? 0 : this.animationScale)
+        alpha: 0, scaleX: 0.25, scaleY: 0.25, delay: Math.abs(tile[axis] - pos[axis]) * step * this.animationScale
       }, turnMs * 0.18)));
     } else {
       await this.spinAway(removed.map(tile => tile.sprite), turnMs * 0.48);
@@ -1001,7 +1048,7 @@ export class FallingScene extends Scene {
     this.settlingPreview = null;
     if (effects) await this.applyRuleEffects(effects);
     // Reduced motion and short falls retain the same gameplay rate limit.
-    if (this.playback?.seek === undefined) await this.wait(Math.max(1, turnMs * this.animationScale - (this.time.now - started)));
+    await this.wait(Math.max(1, turnMs * this.animationScale - (this.time.now - started)));
     this.removingTiles.clear();
     if (this.storyStage && !this.level.delivery) {
       this.cleared += tilesCleared;
@@ -1052,9 +1099,9 @@ export class FallingScene extends Scene {
 
     const earnedFourthStar = this.storyStage?.fourthStar?.qualifies(this.state.grid, this.secretProgress) === true ||
       (this.storyStage?.ruleFourthStar === true && this.rule?.fourthStar === true);
+    const starCount = 1 + Number(!this.lifeLost) + Number(earnedThirdStar) + Number(earnedFourthStar);
     if (this.playback) {
-      this.endReplayPlayback('won');
-      this.updateHUD();
+      this.endReplayPlayback('won', starCount);
       return true;
     }
     saveStoryCheckpoint(mode, next, { second: !this.lifeLost, third: earnedThirdStar, fourth: earnedFourthStar, speed: this.speed });
@@ -1065,17 +1112,8 @@ export class FallingScene extends Scene {
     const messages = this.story.messages[getPreferences().language];
     const details = document.createElement('div');
     details.className = 'story-result-rating';
-    const stars = document.createElement('span');
-    stars.className = 'story-attempt-stars';
-    stars.setAttribute('role', 'img');
-    const mark = speedMarks[this.speed];
-    stars.setAttribute('aria-label', `${t('Stars')}: ${1 + Number(!this.lifeLost) + Number(earnedThirdStar) + Number(earnedFourthStar)}/${earnedFourthStar ? 4 : 3}${mark ? ` · ${mark}` : ''}`);
-    const third = document.createElement('span');
-    third.textContent = earnedThirdStar ? '★' : '☆';
-    if (earnedThirdStar && !this.lifeLost) third.className = 'blue-third-star';
-    stars.append(this.lifeLost ? '★☆' : '★★', third);
-    if (earnedFourthStar) stars.append('★');
-    if (mark) stars.append(` ${mark}`);
+    const stars = storyStars({ [this.speed]: 1 | (Number(!this.lifeLost) << 1) | (Number(earnedThirdStar) << 2) |
+      (Number(earnedFourthStar) << 3) | (Number(earnedThirdStar && !this.lifeLost) << 4) }, 'story-attempt-stars');
     details.append(stars, storyStarHelpButton(this.activeChallenge, this.hasLives));
     const recording = this.finishRecording('won');
     const cleanup = showStoryResult(
@@ -1150,7 +1188,8 @@ export class FallingScene extends Scene {
       ? showStoryResult(this.storyStage?.defeatText?.[getPreferences().language] ?? t('Board full'), t('Replay'), () => this.replayRound(), {
         extraActions: this.finishRecording('lost'), secondary: { label: t('View board') }
       })
-      : showFallingLeaderboard(this.state.score, this.state.rowsAdded, () => this.scene.restart(), this.registry.get('gameMode') === 'zen', this.speed);
+      : showFallingLeaderboard(this.state.score, this.state.rowsAdded, () => this.scene.restart(), this.registry.get('gameMode') === 'zen',
+        this.speed, this.finishRecording('lost'));
     this.events.once('shutdown', cleanup);
   }
 

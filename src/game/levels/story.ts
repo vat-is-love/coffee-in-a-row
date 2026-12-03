@@ -47,6 +47,7 @@ export type StoryConfig = {
   rules?: Record<string, StoryRuleFactory>;
   challenges?: Record<string, StoryChallenge>;
   replayRevision?: string;
+  compatibleReplayRevision?: string;
   levels: {
     board: { rows: number; cols: number; filledBottomRows: number };
     tileTypes: number;
