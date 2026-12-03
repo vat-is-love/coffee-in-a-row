@@ -11,6 +11,8 @@ type PowerUp = keyof typeof import('../logic/falling').BUFF_TILES;
 export type StoryChallengeEvent = {
   type: 'board';
   grid: StoryGrid;
+  afterRow?: true;
+  deliveredItems?: number;
 } | {
   type: 'clear';
   grid: StoryGrid;
@@ -43,6 +45,8 @@ export type StoryConfig = {
   thirdStar?: string;
   withoutLives?: boolean;
   rules?: Record<string, StoryRuleFactory>;
+  challenges?: Record<string, StoryChallenge>;
+  replayRevision?: string;
   levels: {
     board: { rows: number; cols: number; filledBottomRows: number };
     tileTypes: number;
@@ -54,6 +58,8 @@ export type StoryConfig = {
     delivery?: FallingLevel['delivery'];
     buffs?: FallingLevel['buffs'];
     thirdStar?: string;
+    fourthStar?: string;
+    ruleFourthStar?: true;
     briefing?: StoryBriefing;
     goal?: StoryGoal;
     goalText?: StoryText;
@@ -93,7 +99,7 @@ export function isStoryMode(mode: unknown): mode is StoryMode {
     typeof mode === 'string' && Object.prototype.hasOwnProperty.call(stories, mode);
 }
 
-export function loadStory({ levels, messages, thirdStar, withoutLives = false, rules }: StoryConfig) {
+export function loadStory({ levels, messages, thirdStar, withoutLives = false, rules, challenges }: StoryConfig) {
   if (!Array.isArray(levels) || !levels.length) throw new RangeError('Story must contain at least one level');
   for (const language of ['en', 'ru'] as const) {
     if (messageKeys.some(key => {
@@ -102,7 +108,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
     })) throw new RangeError(`Missing Story text for ${language}`);
   }
   const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval,
-    delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge,
+    delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar,
     rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText }) => {
     const { rows, cols, filledBottomRows } = board;
     const target = goal ? goalTarget(goal, board, tileTypes) : targetItems ?? targetTiles;
@@ -118,7 +124,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
     }
     const createRule = rule && rules && Object.prototype.hasOwnProperty.call(rules, rule) ? rules[rule] : undefined;
     if ((rule !== undefined && (typeof createRule !== 'function' || goal || delivery || buffs)) ||
-        (!createRule && (extraIcons || tool || footerIcon || ruleStar || defeatText || ruleLives || secondaryProgressLabel || noLivesGoalText)) ||
+        (!createRule && (extraIcons || tool || footerIcon || ruleStar || ruleFourthStar || defeatText || ruleLives || secondaryProgressLabel || noLivesGoalText)) ||
         (ruleLives !== undefined && typeof ruleLives !== 'boolean') ||
         (ruleStar && stageChallenge) ||
         (extraIcons && !Object.entries(extraIcons).every(([id, icon]) =>
@@ -150,11 +156,13 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
       buffs
     };
     createFalling(0, level);
+    const challengeById = (id?: string) => id && challenges && Object.prototype.hasOwnProperty.call(challenges, id)
+      ? challenges[id] : getThirdStarChallenge(id);
     const challenge: StoryChallenge | undefined = ruleStar
       ? { hint: ruleStar, qualifies: (_grid, progress) => progress === 0 }
-      : getThirdStarChallenge(stageChallenge ?? thirdStar);
+      : challengeById(stageChallenge ?? thirdStar);
     return { level, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, deliveryIcon,
-      createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge };
+      createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar };
   });
   return { stages, messages, withoutLives };
 }

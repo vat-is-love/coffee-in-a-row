@@ -19,8 +19,10 @@ export async function loadBonusStory(code: string): Promise<StoryConfig> {
   if ('story' in payload) {
     const url = URL.createObjectURL(new Blob([payload.source], { type: 'text/javascript' }));
     try {
-      const { default: rules } = await import(/* @vite-ignore */ url) as { default: StoryConfig['rules'] };
-      config = { ...payload.story, rules };
+      const { default: rules, challenges } = await import(/* @vite-ignore */ url) as { default: StoryConfig['rules']; challenges?: StoryConfig['challenges'] };
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload.source));
+      const replayRevision = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+      config = { ...payload.story, rules, challenges, replayRevision };
     } finally {
       URL.revokeObjectURL(url);
     }

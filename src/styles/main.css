@@ -293,7 +293,8 @@ canvas {
   cursor: pointer;
 }
 .story-star-help:hover, .story-star-help:focus-visible { border-color: var(--color-accent); }
-.level-stars { margin-inline-start: 10px; color: #ffc766; white-space: nowrap; }
+.level-stars { margin-inline-start: 10px; color: #ffc766; }
+.level-stars > span { white-space: nowrap; }
 .blue-third-star, .settings-dialog .blue-third-star { color: #73caff; }
 .settings-dialog .settings-close {
   position: sticky;
@@ -335,3 +336,29 @@ canvas {
 }
 .story-demo img { position: absolute; width: 20%; height: 20%; }
 .story-demo-target { z-index: 1; border: 2px solid #ffc766; border-radius: 5px; }
+
+.replay-controls {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.65rem max(0.45rem, env(safe-area-inset-bottom));
+  background: var(--color-bg-secondary);
+}
+.replay-controls output { flex-basis: 100%; text-align: center; }
+.replay-controls button, .replay-controls select {
+  min-height: 36px;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid #e4cfad66;
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+.replay-controls :disabled { opacity: 0.55; }
+.replay-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.replay-actions p { flex-basis: 100%; margin: 0; }
+.replay-actions input { width: 100%; }

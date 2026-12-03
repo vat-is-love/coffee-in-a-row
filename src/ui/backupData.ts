@@ -2,19 +2,26 @@ import { promoCodePattern } from '../game/levels/promoCode';
 
 /** Only durable game data is backed up; cached assets and diagnostic logs are excluded. */
 export const BACKUP_KEYS = ['coffee-preferences', 'coffee-falling-records', 'coffee-classic-records'] as const;
-type RecordEntry = { score: number; rows: number; playedAt: number; durationMs?: number; zen?: true };
+type RecordEntry = { score: number; rows: number; playedAt: number; durationMs?: number; zen?: true; speed?: string };
 export interface Backup {
   format: 'coffee-match-backup'; version: 1; savedAt: number;
   data: Record<string, string>;
 }
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const uint = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+const speeds = ['normal', 'thoughtful', 'meditative'];
+const validAwards = (value: unknown) => object(value) && Object.entries(value).every(([campaign, levels]) =>
+  ['story-large', 'shady-souls', 'bonus-story'].includes(campaign) && object(levels) &&
+  Object.entries(levels).every(([level, awards]) => /^(0|[1-9]\d*)$/.test(level) && object(awards) &&
+    Object.entries(awards).every(([speed, mask]) => speeds.includes(speed) && uint(mask) && mask <= 31)));
 const levelIndices = (v: unknown) => Array.isArray(v) && v.every(uint);
 function validateData(key: string, raw: string): void {
   const v: unknown = JSON.parse(raw);
   if (key === BACKUP_KEYS[0]) {
     if (!object(v) || (v.version !== undefined && v.version !== 1) ||
       !['ru', 'en'].includes(v.language as string) || typeof v.vibration !== 'boolean' ||
+      (v.gameSpeed !== undefined && !speeds.includes(v.gameSpeed as string)) ||
+      (v.storyAwards !== undefined && !validAwards(v.storyAwards)) ||
       (v.storyWithoutLives !== undefined && typeof v.storyWithoutLives !== 'boolean') ||
       (v.roundCampaignTiles !== undefined && typeof v.roundCampaignTiles !== 'boolean') ||
       (v.mode !== undefined && v.mode !== 'classic' && v.mode !== 'falling') ||
@@ -36,6 +43,7 @@ function validateData(key: string, raw: string): void {
       (v.storyMode !== undefined && (v.storyMode !== true || v.mode !== 'falling'))) throw Error('Invalid preferences');
   } else if (!Array.isArray(v) || !v.every(r => object(r) && uint(r.score) && uint(r.rows) &&
     uint(r.playedAt) && r.playedAt <= 8640000000000000 &&
+    (r.speed === undefined || speeds.includes(r.speed as string)) &&
     (r.zen === undefined || (key === 'coffee-falling-records' && r.zen === true)) &&
     (r.durationMs === undefined || uint(r.durationMs)) && (key !== BACKUP_KEYS[2] || uint(r.durationMs)))) {
     throw Error('Invalid records');
@@ -73,7 +81,7 @@ export function restoreBackup(storage: Storage, backup: Backup): void {
     const merged = [...JSON.parse(old), ...JSON.parse(raw)] as RecordEntry[];
     const seen = new Set<string>();
     next.set(key, JSON.stringify(merged.filter(r => {
-      const id = JSON.stringify([r.score, r.rows, r.playedAt, r.durationMs, r.zen]);
+      const id = JSON.stringify([r.score, r.rows, r.playedAt, r.durationMs, r.zen, r.speed]);
       if (seen.has(id)) return false;
       seen.add(id); return true;
     })));

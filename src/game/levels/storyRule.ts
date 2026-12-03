@@ -16,6 +16,8 @@ export type StoryRule = {
   readonly complete?: boolean;
   readonly failed?: boolean;
   readonly imperfect?: boolean;
+  readonly fourthStar?: boolean;
+  readonly failureReveals?: readonly (Position & { tile: number })[];
   readonly covered?: ReadonlySet<number>;
   revealTile?(state: FallingState, position: Position): number | undefined;
   canTarget?(state: FallingState, position: Position): boolean;

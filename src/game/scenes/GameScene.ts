@@ -3,7 +3,7 @@ import { installPauseMask } from '../render/pauseMask';
 import { createBoardCursor, createBoardSurface, showBoardCursor } from '../render/boardSurface';
 import { showClassicLeaderboard, formatDuration } from '../../ui/fallingLeaderboard';
 import { createHud, openGameMenu } from '../render/hud';
-import { t, vibrate } from '../../ui/preferences';
+import { gameSpeeds, getPreferences, t, vibrate } from '../../ui/preferences';
 import { Scene, GameObjects, Input } from 'phaser';
 import { startMatch3, match3Level } from '../levels/match3';
 import {
@@ -22,6 +22,7 @@ interface TileView extends Position {
 
 /** Rendering follows the pure engine's frames; input stays locked until all tweens finish. */
 export class GameScene extends Scene {
+  private speed = getPreferences().gameSpeed;
   private config!: GameConfig;
   private clearedCells = new Set<string>();
   private coating!: GameObjects.Graphics;
@@ -50,6 +51,7 @@ export class GameScene extends Scene {
 
   create(): void {
     this.completed = false;
+    this.speed = getPreferences().gameSpeed;
     this.elapsed = 0;
     this.timerStarted = false;
     this.clearedCells = new Set();
@@ -264,7 +266,7 @@ export class GameScene extends Scene {
 
   private animate(targets: GameObjects.Image | GameObjects.Image[], values: object, duration: number): Promise<void> {
     return new Promise(resolve => {
-      this.tweens.add({ targets, ...values, duration: this.reducedMotion ? 1 : duration, ease: 'Cubic.easeOut', onComplete: () => resolve() });
+      this.tweens.add({ targets, ...values, duration: this.reducedMotion ? 1 : duration * gameSpeeds[this.speed], ease: 'Cubic.easeOut', onComplete: () => resolve() });
     });
   }
 
@@ -304,7 +306,7 @@ export class GameScene extends Scene {
         this.completed = true;
         this.clearSelection();
         this.createHUD();
-        const cleanup = showClassicLeaderboard(this.state.score, this.elapsed, () => this.scene.restart());
+        const cleanup = showClassicLeaderboard(this.state.score, this.elapsed, () => this.scene.restart(), this.speed);
         this.events.once('shutdown', cleanup);
       }
       this.updateHUD(result.gameOver === 'reshuffle' ? t('Board shuffled · Keep playing') : t('Swipe or tap two tiles · Shift + Arrow swaps'));

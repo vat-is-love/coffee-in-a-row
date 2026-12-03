@@ -5,6 +5,15 @@ export type Language = 'en' | 'ru';
 export const tileStyles = ['beans', 'round-beans'] as const;
 export type TileStyle = typeof tileStyles[number];
 
+export const gameSpeeds = { normal: 1, thoughtful: 1.75, meditative: 2.5 } as const;
+export type GameSpeed = keyof typeof gameSpeeds;
+export function isGameSpeed(value: unknown): value is GameSpeed {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(gameSpeeds, value);
+}
+export const speedMarks = { normal: '', thoughtful: 'T', meditative: 'M' } as const;
+type Awards = Partial<Record<GameSpeed, number>>;
+const pendingAwards: Partial<Record<StoryMode, Record<number, Awards>>> = {};
+
 export type Mode = 'classic' | 'falling' | 'zen' | StoryMode;
 const storyCheckpointKeys = { 'story-large': 'largeStoryCheckpoint', 'shady-souls': 'shadySoulsCheckpoint', 'bonus-story': 'restrictedStoryCheckpoint' } as const;
 const thirdStarKeys = { 'story-large': 'largeStoryThirdStars', 'shady-souls': 'shadySoulsThirdStars', 'bonus-story': 'restrictedStoryThirdStars' } as const;
@@ -21,6 +30,7 @@ let language: Language = 'en';
 let vibration = true;
 let tileStyle: TileStyle = 'beans';
 let storyWithoutLives = false;
+let gameSpeed: GameSpeed = 'normal';
 const pendingStoryCheckpoints: Partial<Record<StoryMode, number>> = {};
 function readStoredPreferences() {
   const saved = JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? '{}');
@@ -36,9 +46,10 @@ try {
   if (saved.mode === 'classic' || saved.mode === 'falling') mode = saved.mode;
   if (typeof saved.vibration === 'boolean') vibration = saved.vibration;
   storyWithoutLives = saved.storyWithoutLives === true;
+  if (isGameSpeed(saved.gameSpeed)) gameSpeed = saved.gameSpeed;
   tileStyle = tileStyles.find(style => style === saved.tileStyle) ?? tileStyle;
 } catch { /* Preferences are optional when storage is unavailable. */ }
-export function getPreferences() { return { language, vibration, storyWithoutLives, tileStyle }; }
+export function getPreferences() { return { language, vibration, storyWithoutLives, tileStyle, gameSpeed }; }
 export function getStartupPreferences() {
   return { mode: mode === 'classic' || mode === undefined ? mode : 'falling', languageChosen };
 }
@@ -69,11 +80,28 @@ export function getStoryStars(mode: StoryMode, levelIndex: number): [boolean, bo
 export function hasBlueThirdStar(mode: StoryMode, levelIndex: number): boolean {
   return getStoryStarIndices(blueThirdStarKeys[mode]).includes(levelIndex);
 }
+function campaignAwards(mode: StoryMode): Record<number, Awards> {
+  if (pendingAwards[mode]) return pendingAwards[mode];
+  try { return readStoredPreferences().storyAwards?.[mode] ?? {}; } catch { return {}; }
+}
+
+export function getStoryAwards(mode: StoryMode, index: number): Awards {
+  return campaignAwards(mode)[index] ?? {
+    normal: getStoryStars(mode, index).reduce((mask, earned, star) => mask | (Number(earned) << star), Number(hasBlueThirdStar(mode, index)) << 4)
+  };
+}
+
 export function saveStoryCheckpoint(
-  storyMode: StoryMode, levelIndex: number, { second, third }: { second: boolean; third: boolean }
+  storyMode: StoryMode, levelIndex: number, { second, third, fourth = false, speed = 'normal' }: { second: boolean; third: boolean; fourth?: boolean; speed?: GameSpeed }
 ): void {
   const checkpoint = getStoryCheckpoint(storyMode);
   const completed = levelIndex - 1;
+  const awards = getStoryAwards(storyMode, completed);
+  const earned = 1 | (Number(second) << 1) | (Number(third) << 2) | (Number(fourth) << 3) | (Number(second && third) << 4);
+  if (speed !== 'normal' || fourth || Object.keys(awards).length > 1 || campaignAwards(storyMode)[completed]) {
+    pendingAwards[storyMode] = { ...campaignAwards(storyMode),
+      [completed]: { ...awards, [speed]: (awards[speed] ?? 0) | earned } };
+  }
   const missingKey = missingSecondStarKeys[storyMode];
   if (second) {
     pendingStoryStars[missingKey] = getStoryStarIndices(missingKey).filter(index => index !== completed);
@@ -93,12 +121,13 @@ export function saveStoryCheckpoint(
 }
 export function resetStoryProgress(storyMode: StoryMode): void {
   pendingStoryCheckpoints[storyMode] = 0;
+  pendingAwards[storyMode] = {};
   pendingStoryStars[thirdStarKeys[storyMode]] = [];
   pendingStoryStars[blueThirdStarKeys[storyMode]] = [];
   pendingStoryStars[missingSecondStarKeys[storyMode]] = [];
   persistPreferences(true);
 }
-export function savePreferences(next: { language: Language; vibration: boolean; storyWithoutLives?: boolean; tileStyle?: TileStyle; mode?: Mode }): void {
+export function savePreferences(next: { language: Language; vibration: boolean; storyWithoutLives?: boolean; tileStyle?: TileStyle; gameSpeed?: GameSpeed; mode?: Mode }): void {
   if (next.mode) mode = next.mode;
   languageChosen = true;
   language = next.language;
@@ -106,6 +135,7 @@ export function savePreferences(next: { language: Language; vibration: boolean; 
   vibration = next.vibration;
   storyWithoutLives = next.storyWithoutLives ?? storyWithoutLives;
   tileStyle = next.tileStyle ?? tileStyle;
+  gameSpeed = next.gameSpeed ?? gameSpeed;
   document.documentElement.lang = language;
   persistPreferences();
   if (cancelVibration) requestVibration('cancel');
@@ -139,12 +169,14 @@ function persistPreferences(preserveStoredPreferences = false, campaignPromoCode
     localStorage.setItem(PREFERENCES_KEY, JSON.stringify({
       language, vibration, ...storedMode, version: 1, ...(preserveStoredPreferences ? saved : {}),
       storyWithoutLives: storyWithoutLives || undefined,
-      tileStyle,
+      tileStyle, gameSpeed: gameSpeed === 'normal' ? undefined : gameSpeed,
+      storyAwards: saved.storyAwards || Object.keys(pendingAwards).length ? { ...saved.storyAwards, ...pendingAwards } : undefined,
       roundCampaignTiles: undefined,
       storyCheckpoint, campaignPromoCode,
       ...checkpoints,
       ...stars
     }));
+    for (const mode of Object.keys(pendingAwards) as StoryMode[]) delete pendingAwards[mode];
     delete pendingStoryCheckpoints['story-large'];
     delete pendingStoryCheckpoints['shady-souls'];
     delete pendingStoryCheckpoints['bonus-story'];
@@ -183,6 +215,35 @@ const russian: Record<string, string> = {
   'Promo code': 'Промокод',
   'Redeem': 'Активировать',
   'Campaign unlocked.': 'Кампания открыта.',
+  'Save replay': 'Сохранить реплей',
+  'Share replay link': 'Поделиться ссылкой',
+  'Share this long replay as a file.': 'Этой длинной записью можно поделиться файлом.',
+  'Download replay': 'Скачать реплей',
+  'Replay saved.': 'Реплей сохранён.',
+  'Could not save this replay.': 'Не удалось сохранить реплей.',
+  'Replay link copied.': 'Ссылка на реплей скопирована.',
+  'Replay controls': 'Управление реплеем',
+  'Pause replay': 'Пауза',
+  'Play replay': 'Продолжить',
+  'Restart replay': 'С начала',
+  'Previous turn': 'Предыдущий ход',
+  'Next turn': 'Следующий ход',
+  'Close replay': 'Закрыть реплей',
+  'Playback speed': 'Скорость просмотра',
+  'Turn': 'Ход',
+  'Replays': 'Реплеи',
+  'Open replay link': 'Открыть ссылку на реплей',
+  'Open replay file': 'Открыть файл реплея',
+  'Invalid or incompatible replay.': 'Реплей повреждён или несовместим с этой версией игры.',
+  'Unlock this campaign in Settings to watch the replay.': 'Откройте эту кампанию в настройках, чтобы посмотреть реплей.',
+  'Replay complete.': 'Реплей завершён.',
+  'Delete replay': 'Удалить реплей',
+  'Could not delete this replay.': 'Не удалось удалить реплей.',
+  'Game speed': 'Скорость игры',
+  'Normal': 'Обычная',
+  'Thoughtful': 'Вдумчивый',
+  'Meditative': 'Медитативный',
+  'Applies from the next attempt.': 'Действует со следующей попытки.',
   'Invalid promo code.': 'Неверный промокод.',
   'Could not save campaign access. Try again.': 'Не удалось сохранить доступ к кампании. Попробуйте снова.',
   'Load unlocked campaign': 'Загрузить открытую кампанию',

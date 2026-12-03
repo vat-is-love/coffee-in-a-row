@@ -174,7 +174,7 @@ test('Story awards the second and third stars independently across attempts', { 
   await page.waitForFunction("window.__GAME__?.scene.isActive('FallingScene')");
   await page.evaluate(`${scene}.cleared = 4; ${scene}.requestDrop()`);
   await expect(result).toBeVisible();
-  await result.getByRole('button', { name: 'Replay' }).click();
+  await result.getByRole('button', { name: 'Replay', exact: true }).click();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect.poll(() => page.evaluate(`[${scene}.gameOver, ${scene}.cleared, ${scene}.levelIndex]`)).toEqual([false, 0, 0]);
   await page.reload();
@@ -343,7 +343,7 @@ test('a larger Story delivers a cup from the preview and joins both groups for o
   expect(await page.evaluate(`${scene}.state.grid.at(-1).filter(tile => tile === 2)`)).toEqual([]);
 
   await page.evaluate(`${scene}.state.delivered = 2; ${scene}.requestDrop()`);
-  await victory.getByRole('button', { name: 'Replay' }).click();
+  await victory.getByRole('button', { name: 'Replay', exact: true }).click();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect.poll(() => page.evaluate(`[${scene}.levelIndex, ${scene}.state.delivered]`)).toEqual([2, 0]);
   await page.evaluate(`${scene}.state.delivered = 2; ${scene}.requestDrop()`);

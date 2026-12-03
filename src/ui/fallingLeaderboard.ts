@@ -1,6 +1,6 @@
 import { installMenuKeyboard } from './keyboard';
 import { readRecords, notifyDataChanged } from './storage';
-import { t, getPreferences } from './preferences';
+import { t, getPreferences, isGameSpeed, speedMarks, type GameSpeed } from './preferences';
 export const FALLING_RECORDS_KEY = 'coffee-falling-records';
 
 interface FallingRecord {
@@ -9,6 +9,7 @@ interface FallingRecord {
   durationMs?: number;
   playedAt: number;
   zen?: true;
+  speed?: GameSpeed;
 }
 
 function isRecord(value: unknown): value is FallingRecord {
@@ -26,22 +27,22 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}.${Math.floor(ms % 1000 / 100)}`;
 }
 
-export function showClassicLeaderboard(score: number, durationMs: number, restart: () => void): () => void {
-  return showLeaderboard(score, 0, restart, Math.round(durationMs));
+export function showClassicLeaderboard(score: number, durationMs: number, restart: () => void, speed: GameSpeed = 'normal'): () => void {
+  return showLeaderboard(score, 0, restart, Math.round(durationMs), false, speed);
 }
 
 /** Returns cleanup so scene shutdown also removes the native modal. */
-export function showFallingLeaderboard(score: number, rows: number, restart: () => void, zen = false): () => void {
-  return showLeaderboard(score, rows, restart, undefined, zen);
+export function showFallingLeaderboard(score: number, rows: number, restart: () => void, zen = false, speed: GameSpeed = 'normal'): () => void {
+  return showLeaderboard(score, rows, restart, undefined, zen, speed);
 }
 
-function showLeaderboard(score: number, rows: number, restart: () => void, durationMs?: number, zen = false): () => void {
+function showLeaderboard(score: number, rows: number, restart: () => void, durationMs: number | undefined, zen: boolean, speed: GameSpeed): () => void {
   const classic = durationMs !== undefined;
   const key = classic ? CLASSIC_RECORDS_KEY : FALLING_RECORDS_KEY;
   const stored = readRecords(key, (value): value is FallingRecord => isRecord(value) &&
     (!classic || (Number.isSafeInteger(value.durationMs) && value.durationMs! >= 0)));
   const records = stored.records.filter(record => (record.zen === true) === zen);
-  const current: FallingRecord = { score, rows, playedAt: Date.now(), ...(classic ? { durationMs } : {}), ...(zen ? { zen: true } : {}) };
+  const current: FallingRecord = { score, rows, playedAt: Date.now(), ...(speed === 'normal' ? {} : { speed }), ...(classic ? { durationMs } : {}), ...(zen ? { zen: true } : {}) };
   records.push(current);
   records.sort((a, b) => (classic
     ? a.durationMs! - b.durationMs! || b.score - a.score
@@ -75,7 +76,7 @@ function showLeaderboard(score: number, rows: number, restart: () => void, durat
       row.className = 'current-result';
       row.setAttribute('aria-current', 'true');
     }
-    for (const value of [index + 1, classic ? formatDuration(record.durationMs!) : record.rows, record.score, new Date(record.playedAt).toLocaleString(getPreferences().language, {
+    for (const value of [index + 1, classic ? formatDuration(record.durationMs!) : record.rows, isGameSpeed(record.speed) && speedMarks[record.speed] ? `${record.score} ${speedMarks[record.speed]}` : record.score, new Date(record.playedAt).toLocaleString(getPreferences().language, {
       year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
     })]) {
       const cell = document.createElement('td');

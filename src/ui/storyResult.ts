@@ -4,9 +4,10 @@ export function showStoryResult(
   title: string,
   actionLabel: string,
   restartOrContinue: () => void,
-  { secondary, details, className, closeLabel, onClose, parent = document.body }: {
+  { secondary, details, extraActions, className, closeLabel, onClose, parent = document.body }: {
     secondary?: { label: string; action?: () => void };
     details?: HTMLElement;
+    extraActions?: HTMLElement;
     className?: string;
     closeLabel?: string;
     onClose?: () => void;
@@ -30,6 +31,7 @@ export function showStoryResult(
   dialog.querySelector('button[value="continue"]')!.textContent = actionLabel;
   if (secondary) dialog.querySelector('button[value="secondary"]')!.textContent = secondary.label;
   if (details) dialog.querySelector('h1')!.after(details);
+  if (extraActions) dialog.querySelector('.settings-actions')!.before(extraActions);
   dialog.addEventListener('cancel', event => {
     event.preventDefault();
     if (closeLabel) dialog.close('cancel');

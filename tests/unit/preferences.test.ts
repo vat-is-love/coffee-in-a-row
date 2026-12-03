@@ -19,7 +19,7 @@ test('preferences survive reload, localize text and suppress disabled or hidden 
   prefs.vibrate('match');
   prefs.vibrate('loss');
   expect(vibrate.mock.calls).toEqual([[25], [[80, 50, 120]]]);
-  prefs.savePreferences({ language: 'ru', vibration: false, storyWithoutLives: true });
+  prefs.savePreferences({ language: 'ru', vibration: false, storyWithoutLives: true, gameSpeed: 'meditative' });
   vibrate.mockClear();
   prefs.vibrate('match');
   prefs.vibrate('loss');
@@ -27,7 +27,7 @@ test('preferences survive reload, localize text and suppress disabled or hidden 
   vi.resetModules();
   prefs = await import('../../src/ui/preferences');
   expect(prefs.getPreferences()).toEqual({
-    language: 'ru', vibration: false, storyWithoutLives: true, tileStyle: 'beans'
+    language: 'ru', vibration: false, storyWithoutLives: true, tileStyle: 'beans', gameSpeed: 'meditative'
   });
   expect(prefs.t('Settings')).toBe('Настройки');
   expect(document.documentElement.lang).toBe('ru');
@@ -82,4 +82,23 @@ test('startup distinguishes defaults from saved choices and preserves mode on pr
   expect(prefs.getStartupPreferences()).toEqual({ mode: 'falling', languageChosen: true });
   prefs.savePreferences({ language: 'en', vibration: true });
   expect(JSON.parse(values.get(prefs.PREFERENCES_KEY)!)).toMatchObject({ mode: 'falling', language: 'en' });
+});
+
+test('story stars keep their speed and blue-third marks through a restart and reset', async () => {
+  const values = new Map<string, string>([
+    ['coffee-preferences', JSON.stringify({ largeStoryCheckpoint: 1, largeStoryThirdStars: [0], largeStoryBlueThirdStars: [0] })]
+  ]);
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value)
+  });
+  vi.stubGlobal('document', { documentElement: { lang: '' } });
+  let prefs = await import('../../src/ui/preferences');
+  prefs.saveStoryCheckpoint('story-large', 1, { second: false, third: false, fourth: true, speed: 'thoughtful' });
+  prefs.saveStoryCheckpoint('story-large', 1, { second: true, third: true, speed: 'meditative' });
+  vi.resetModules();
+  prefs = await import('../../src/ui/preferences');
+  expect(prefs.getStoryAwards('story-large', 0)).toEqual({ normal: 23, thoughtful: 9, meditative: 23 });
+  prefs.resetStoryProgress('story-large');
+  expect(prefs.getStoryAwards('story-large', 0)).toEqual({ normal: 0 });
 });
