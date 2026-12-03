@@ -197,13 +197,7 @@ export function replayActions(replay: GameReplay, allowSave = true): HTMLElement
     }
   }, actions, allowSave ? 'M12 16V3m-4 4 4-4 4 4 M7 11H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2' : undefined);
   share.disabled = true;
-  const useFile = () => { share.hidden = true; status.textContent = t('Share this long replay as a file.'); };
-  void fittingReplayLink(raw).then(url => {
-    link = url;
-    if (url) share.disabled = false;
-    else useFile();
-  }).catch(useFile);
-  button('Download replay', () => {
+  const download = button('Download replay', () => {
     const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
     const download = document.createElement('a');
     download.href = url;
@@ -211,7 +205,18 @@ export function replayActions(replay: GameReplay, allowSave = true): HTMLElement
     download.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, actions);
+  download.hidden = true;
   actions.append(status);
+  const useFile = () => {
+    share.hidden = true;
+    download.hidden = false;
+    status.textContent = t('Share this long replay as a file.');
+  };
+  void fittingReplayLink(raw).then(url => {
+    link = url;
+    if (url) share.disabled = false;
+    else useFile();
+  }).catch(useFile);
   return actions;
 }
 
