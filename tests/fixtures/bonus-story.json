@@ -23,6 +23,7 @@
       "removalDurationMs": 150,
       "refillAfterRemoval": true,
       "goal": { "kind": "columns", "columns": [1, 2], "health": 2, "glyph": "X" },
+      "tileImages": ["icons/test-tile.webp", "icons/test-tile.webp", "icons/test-tile.webp"],
       "thirdStar": "loneTarget"
     },
     {

@@ -1,5 +1,6 @@
 import { bonusStoryAsset, promoCodePattern } from './promoCode';
 import { loadStory, type StoryConfig } from './story';
+import { prepareStoryTileImages } from '../render/storyIcons';
 
 type CampaignPackage = { story: StoryConfig; source: string };
 
@@ -32,5 +33,6 @@ export async function loadBonusStory(code: string): Promise<StoryConfig> {
     config = payload;
   }
   loadStory(config);
+  await prepareStoryTileImages(config.levels.flatMap(level => level.tileImages ?? []));
   return config;
 }

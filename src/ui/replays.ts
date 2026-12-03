@@ -39,7 +39,10 @@ export function replayFingerprint(value: unknown): string {
 }
 
 export function replayRevision(config: StoryConfig, level: number): string {
-  return replayFingerprint([config.levels[level], config.thirdStar, config.withoutLives, config.replayRevision]);
+  const stage = config.levels[level];
+  const revisionStage = stage?.tileImages ? { ...stage } : stage;
+  if (revisionStage?.tileImages) delete revisionStage.tileImages;
+  return replayFingerprint([revisionStage, config.thirdStar, config.withoutLives, config.replayRevision]);
 }
 
 export function matchesReplayRevision(config: StoryConfig, replay: GameReplay): boolean {

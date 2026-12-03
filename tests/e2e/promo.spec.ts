@@ -69,6 +69,32 @@ test('campaign silhouettes are fixed independently of the bean style', { tag: ['
   expect(await iconPixel(32, 12)).toEqual([255, 255, 0, 255]);
 });
 
+test('a packaged tile image keeps its resolution and fits the story board', { tag: '@story' }, async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('coffee-preferences', JSON.stringify({
+      campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b', restrictedStoryCheckpoint: 1
+    }));
+  });
+  await page.goto('/');
+  await openStoryMap(page, /^Promo test campaign/);
+  await page.getByRole('button', { name: 'Level 2', exact: true }).click();
+  await beginStoryLevel(page, 2);
+  const pixels = await page.evaluate(`(() => {
+    const { context } = window.__GAME__.textures.get('stage-icon-0');
+    return [[120, 120], [2, 2]].map(([x, y]) => Array.from(context.getImageData(x, y, 1, 1).data));
+  })()`);
+  expect(pixels).toEqual([[255, 0, 255, 255], [0, 0, 0, 0]]);
+  const tileSizes = await page.evaluate(`(async () => {
+    const scene = window.__GAME__.scene.getScene('FallingScene');
+    const sprite = scene.board[0][0].sprite;
+    const size = () => [sprite.width, sprite.height, sprite.displayWidth, sprite.displayHeight];
+    const before = size();
+    await scene.flipTile(scene.board[0][0], 3);
+    return [before, size()];
+  })()`);
+  expect(tileSizes).toEqual([[160, 160, 64, 64], [64, 64, 64, 64]]);
+});
+
 test('resetting an unlocked campaign clears only its progress and stars', { tag: '@story' }, async ({ page }) => {
   const retained = { campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b', largeStoryCheckpoint: 2, shadySoulsCheckpoint: 1 };
   await page.addInitScript(preferences => {

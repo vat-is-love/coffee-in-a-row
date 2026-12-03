@@ -68,6 +68,7 @@ export type StoryConfig = {
     secondaryProgressLabel?: StoryText;
     noLivesGoalText?: StoryText;
     icons?: StoryIcon[];
+    tileImages?: string[];
     deliveryIcon?: StoryIcon;
     rule?: string;
     extraIcons?: Record<number, StoryIcon>;
@@ -110,7 +111,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
   }
   const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval,
     delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar,
-    rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText }) => {
+    rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText, tileImages }) => {
     const { rows, cols, filledBottomRows } = board;
     const target = goal ? goalTarget(goal, board, tileTypes) : targetItems ?? targetTiles;
     if (target === undefined || !Number.isSafeInteger(target) || target < 1 ||
@@ -120,7 +121,9 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
       throw new RangeError('Invalid Story level target');
     }
     if ((icons !== undefined && (!Array.isArray(icons) || icons.length !== tileTypes || !icons.every(validStoryIcon))) ||
-        (deliveryIcon !== undefined && (!delivery || !validStoryIcon(deliveryIcon)))) {
+        (deliveryIcon !== undefined && (!delivery || !validStoryIcon(deliveryIcon))) ||
+        (tileImages !== undefined && (!Array.isArray(tileImages) || tileImages.length !== tileTypes ||
+          !tileImages.every(image => typeof image === 'string' && /^data:image\/webp;base64,[a-z0-9+/]+=*$/i.test(image))))) {
       throw new RangeError('Invalid Story icons');
     }
     const createRule = rule && rules && Object.prototype.hasOwnProperty.call(rules, rule) ? rules[rule] : undefined;
@@ -162,7 +165,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
     const challenge: StoryChallenge | undefined = ruleStar
       ? { hint: ruleStar, qualifies: (_grid, progress) => progress === 0 }
       : challengeById(stageChallenge ?? thirdStar);
-    return { level, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, deliveryIcon,
+    return { level, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, deliveryIcon,
       createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar };
   });
   return { stages, messages, withoutLives };

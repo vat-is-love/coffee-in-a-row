@@ -13,7 +13,7 @@ import { showStoryIntro } from '../../ui/storyIntro';
 import { showStoryResult } from '../../ui/storyResult';
 import { storyStarHelpButton } from '../../ui/storyStarHelp';
 import { createStoryGoal, type StoryIcon } from '../levels/storyGoal';
-import { drawStoryIcon } from '../render/storyIcons';
+import { createStoryTileTexture, drawStoryIcon } from '../render/storyIcons';
 import type { RuleEffects, StoryRule } from '../levels/storyRule';
 import { SeededRNG } from '../logic/rng';
 import { levelSeed } from '../levels/initial';
@@ -434,6 +434,11 @@ export class FallingScene extends Scene {
     return this.storyIcons.get(color)?.key ?? `tile-${color}`;
   }
 
+  private setTileTexture(sprite: GameObjects.Image, color: number): void {
+    const { displayWidth, displayHeight } = sprite;
+    sprite.setTexture(this.tileTexture(color)).setDisplaySize(displayWidth, displayHeight);
+  }
+
   private createStoryIcons(): void {
     const stage = this.storyStage;
     const add = (icon: StoryIcon | undefined, index: number) => {
@@ -442,7 +447,11 @@ export class FallingScene extends Scene {
       drawStoryIcon(texture, icon);
       this.storyIcons.set(index, texture);
     };
-    stage?.icons?.forEach(add);
+    if (stage?.tileImages) {
+      stage.tileImages.forEach((image, index) => {
+        this.storyIcons.set(index, createStoryTileTexture(this.textures, `stage-icon-${index}`, image));
+      });
+    } else stage?.icons?.forEach(add);
     for (const [index, icon] of Object.entries(stage?.extraIcons ?? {})) add(icon, Number(index));
     add(stage?.footerIcon, -2);
     add(this.stageTool?.icon, -3);
@@ -840,11 +849,11 @@ export class FallingScene extends Scene {
   private async flipTile(view: TileView, color: number, onFlip?: () => void): Promise<void> {
     const flip = () => {
       if (this.pendingTile === view) this.pendingTile = null;
-      view.sprite.setTexture(this.tileTexture(color));
+      this.setTileTexture(view.sprite, color);
       onFlip?.();
     };
     if (this.reducedMotion) flip();
-    else await this.animate([view.sprite], { scaleX: 0, yoyo: true, onYoyo: flip }, 100);
+    else await this.animate([view.sprite], { displayWidth: 0, yoyo: true, onYoyo: flip }, 100);
   }
 
   private spinAway(targets: GameObjects.Image[], duration: number): Promise<void> {
@@ -855,8 +864,8 @@ export class FallingScene extends Scene {
         onUpdate: tween => {
           const progress = tween.getValue() ?? 0;
           // Project a rotating tile onto its horizontal width: front, edge, back, edge.
-          const width = Math.cos(progress * Math.PI * 2.5);
-          targets.forEach(sprite => sprite.setScale(width, 1).setAlpha(1 - progress * progress));
+          const width = 64 * Math.cos(progress * Math.PI * 2.5);
+          targets.forEach(sprite => sprite.setDisplaySize(width, 64).setAlpha(1 - progress * progress));
         },
         onComplete: () => resolve()
       });
@@ -889,7 +898,8 @@ export class FallingScene extends Scene {
   private async applyRuleEffects(effects: RuleEffects | void): Promise<void> {
     if (!effects) return;
     for (const { row, col } of effects.redraw ?? []) {
-      this.board[row][col]?.sprite.setTexture(this.tileTexture(this.state.grid[row][col]));
+      const sprite = this.board[row][col]?.sprite;
+      if (sprite) this.setTileTexture(sprite, this.state.grid[row][col]);
     }
     const moves = (effects.moves ?? []).map(({ from, to }) => ({
       tile: this.board[from.row][from.col]!, color: this.state.grid[from.row][from.col], to
@@ -932,7 +942,7 @@ export class FallingScene extends Scene {
     if (!outOfLives && !this.rule?.failed) return this.finishStoryStage();
     for (const { row, col, tile } of this.rule?.failureReveals ?? []) {
       const hidden = this.makeTile(row, col, tile);
-      if (this.state.grid[row][col] === tile) hidden.sprite.setScale(0.55).setPosition(col * 64 + 46, row * 64 + 46);
+      if (this.state.grid[row][col] === tile) hidden.sprite.setDisplaySize(64 * 0.55, 64 * 0.55).setPosition(col * 64 + 46, row * 64 + 46);
     }
     this.loseRound();
     return true;
@@ -983,7 +993,7 @@ export class FallingScene extends Scene {
       const axis = rowClear ? 'col' : 'row';
       const step = turnMs * 0.30 / Math.max(1, (rowClear ? cols : rows) - 1);
       await Promise.all(removed.map(tile => this.animate([tile.sprite], {
-        alpha: 0, scaleX: 0.25, scaleY: 0.25, delay: Math.abs(tile[axis] - pos[axis]) * step * this.animationScale
+        alpha: 0, displayWidth: 16, displayHeight: 16, delay: Math.abs(tile[axis] - pos[axis]) * step * this.animationScale
       }, turnMs * 0.18)));
     } else {
       await this.spinAway(removed.map(tile => tile.sprite), turnMs * 0.48);
@@ -1039,7 +1049,7 @@ export class FallingScene extends Scene {
     deliveredSprites.forEach(sprite => sprite.destroy());
     for (const { tile, to } of survivors) {
       const color = settledColor(to);
-      if (this.state.grid[tile.row][tile.col] !== color) tile.sprite.setTexture(this.tileTexture(color));
+      if (this.state.grid[tile.row][tile.col] !== color) this.setTileTexture(tile.sprite, color);
       Object.assign(tile, to);
     }
     if (replacement) await this.flipTile(previewBoard[replacement.row][replacement.col]!, STORY_ITEM);
@@ -1086,7 +1096,7 @@ export class FallingScene extends Scene {
       const color = this.goal?.groupColors[index];
       empty.setVisible(color === undefined);
       tile.setVisible(color !== undefined);
-      if (color !== undefined) tile.setTexture(this.tileTexture(color));
+      if (color !== undefined) this.setTileTexture(tile, color);
     });
   }
 

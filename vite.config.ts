@@ -3,6 +3,7 @@ import { createCipheriv, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'path';
 import { bonusStoryAsset, promoCodePattern } from './src/game/levels/promoCode';
+import type { StoryConfig } from './src/game/levels/story';
 
 function encryptBonusStory(source: string, code: string): Buffer {
   if (!promoCodePattern.test(code)) throw Error('COFFEE_CAMPAIGN_PROMO_CODE must be a random 32-character hexadecimal code');
@@ -10,11 +11,23 @@ function encryptBonusStory(source: string, code: string): Buffer {
   const cipher = createCipheriv('aes-128-gcm', Buffer.from(code, 'hex'), iv);
   const rules = source.replace(/\.json$/, '-rules.mjs');
   const json = readFileSync(source, 'utf8');
-  const story = JSON.parse(json) as { levels: { rule?: string }[] };
+  const story = JSON.parse(json) as StoryConfig;
+  const images = new Map<string, string>();
+  for (const level of story.levels) {
+    level.tileImages = level.tileImages?.map(file => {
+      if (!/^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.webp$/.test(file)) throw Error(`Invalid story tile image: ${file}`);
+      const cached = images.get(file);
+      if (cached) return cached;
+      const data = readFileSync(path.resolve(path.dirname(source), file)).toString('base64');
+      const image = `data:image/webp;base64,${data}`;
+      images.set(file, image);
+      return image;
+    });
+  }
   if (story.levels.some(level => level.rule) && !existsSync(rules)) throw Error('Missing restricted campaign rules.');
   const payload = existsSync(rules)
     ? JSON.stringify({ story, source: readFileSync(rules, 'utf8') })
-    : json;
+    : JSON.stringify(story);
   return Buffer.concat([iv, cipher.update(payload), cipher.final(), cipher.getAuthTag()]);
 }
 
