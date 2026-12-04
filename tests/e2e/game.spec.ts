@@ -51,9 +51,7 @@ test.describe('Coffee Match: Match-3 Demo', () => {
     expect(initialGrid).toBeDefined();
     const plain = await pixels();
     expect(plain.map(({ circle }) => circle)).toEqual(Array(6).fill(null));
-    expect(plain.map(({ bean }) => bean)).toContain(0xc5cdd7);
-    expect(plain.map(({ bean }) => bean)).toContain(0xe91e63);
-    expect(plain.map(({ bean }) => bean)).not.toContain(0xf39c12);
+    expect(plain.map(({ bean }) => bean)).toEqual([0xe74c3c, 0xf39c12, 0x27ae60, 0x9b59b6, 0x3498db, 0xc5cdd7]);
     await openGameSettings(page);
     const style = page.getByRole('combobox', { name: 'Coffee bean style' });
     await style.selectOption('round-beans');
