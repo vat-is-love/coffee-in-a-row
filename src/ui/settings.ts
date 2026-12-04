@@ -270,7 +270,7 @@ export function installSettings(game: Game): void {
       const label = `${t('Level')} ${index + 1}`;
       const button = addButton(state ? `${label} · ${state}${index > completed ? ' 🔒' : ''}` : label,
         index <= completed ? () => previewStoryLevel(mode, index) : undefined, map);
-      const stars = storyStars(getStoryAwards(mode, index), 'level-stars');
+      const stars = storyStars(getStoryAwards(mode, index), 'level-stars', config.levels[index].singleStar);
       button.setAttribute('aria-description', stars.getAttribute('aria-label')!);
       stars.setAttribute('aria-hidden', 'true');
       button.append(stars);

@@ -47,6 +47,7 @@ export type StoryConfig = {
   rules?: Record<string, StoryRuleFactory>;
   challenges?: Record<string, StoryChallenge>;
   replayRevision?: string;
+  levelReplayRevisions?: Record<number, string>;
   compatibleReplayRevision?: string;
   levels: {
     board: { rows: number; cols: number; filledBottomRows: number };
@@ -77,6 +78,11 @@ export type StoryConfig = {
     ruleStar?: StoryText;
     ruleLives?: boolean;
     defeatText?: StoryText;
+    singleStar?: true;
+    opponentCue?: StoryIcon;
+    opponentText?: StoryText;
+    stalemateText?: StoryText;
+    remainingProgress?: true;
   }[];
 };
 
@@ -111,7 +117,8 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
   }
   const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval,
     delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar,
-    rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText, tileImages }) => {
+    rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText, tileImages,
+    singleStar, opponentCue, opponentText, stalemateText, remainingProgress }) => {
     const { rows, cols, filledBottomRows } = board;
     const target = goal ? goalTarget(goal, board, tileTypes) : targetItems ?? targetTiles;
     if (target === undefined || !Number.isSafeInteger(target) || target < 1 ||
@@ -135,8 +142,11 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
           /^\d+$/.test(id) && Number(id) >= tileTypes && Number(id) <= 31 && validStoryIcon(icon))) ||
         (tool && (!validStoryIcon(tool.icon) || !Number.isSafeInteger(tool.charges) || tool.charges < 1 || !tool.label ||
           (tool.disabledWithoutLives !== undefined && typeof tool.disabledWithoutLives !== 'boolean'))) ||
-        (footerIcon && !validStoryIcon(footerIcon))) throw new RangeError('Invalid Story rule configuration');
-    for (const text of [goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, ruleStar, defeatText, tool?.label]) {
+        (footerIcon && !validStoryIcon(footerIcon)) || (opponentCue && (!createRule || !validStoryIcon(opponentCue)))) {
+      throw new RangeError('Invalid Story rule configuration');
+    }
+    for (const text of [goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, ruleStar, defeatText,
+      tool?.label, opponentText, stalemateText]) {
       if (text !== undefined && (!(typeof text?.en === 'string' && text.en.trim()) ||
           !(typeof text?.ru === 'string' && text.ru.trim()))) throw new RangeError('Invalid Story goal text');
     }
@@ -166,7 +176,8 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
       ? { hint: ruleStar, qualifies: (_grid, progress) => progress === 0 }
       : challengeById(stageChallenge ?? thirdStar);
     return { level, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, deliveryIcon,
-      createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar };
+      createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar,
+      singleStar, opponentCue, opponentText, stalemateText, remainingProgress };
   });
   return { stages, messages, withoutLives };
 }

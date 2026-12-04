@@ -21,7 +21,8 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
     const stars = document.createElement('section');
     const starsHeading = document.createElement('h2');
     starsHeading.textContent = t('How to earn stars');
-    stars.append(starsHeading, storyStarRules(rules.stage.thirdStar, rules.hasLives, rules.levelIndex < getStoryCheckpoint(mode)));
+    stars.append(starsHeading, storyStarRules(rules.stage.thirdStar, rules.hasLives, rules.levelIndex < getStoryCheckpoint(mode),
+      rules.stage.singleStar));
 
     const goal = document.createElement('section');
     const goalHeading = document.createElement('h2');
@@ -47,7 +48,7 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
     addRule(t('Use the arrow keys or WASD to move and Enter or Space to select a tile.'));
   } else {
     const refill = rules.level.refillAfterRemoval;
-    addRule(t(refill
+    if (!rules.stage?.opponentCue) addRule(t(refill
       ? 'Tap a group of two or more matching tiles that touch along an edge. After a clear, tiles fall and new ones fill the board from above.'
       : rules.stage?.createRule ? 'Tap groups of 2+' :
         'Tap a group of two or more matching tiles that touch along an edge. After a clear, the remaining columns move toward the center.'));

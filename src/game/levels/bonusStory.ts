@@ -1,8 +1,24 @@
 import { bonusStoryAsset, promoCodePattern } from './promoCode';
 import { loadStory, type StoryConfig } from './story';
+import type { StoryRuleFactory } from './storyRule';
 import { prepareStoryTileImages } from '../render/storyIcons';
 
-type CampaignPackage = { story: StoryConfig; source: string };
+type CampaignPackage = { story: StoryConfig; source: string; levels?: string[] };
+type CampaignLevel = StoryConfig['levels'][number] & { rule: string };
+
+async function importSource<T>(source: string): Promise<T> {
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  try {
+    return await import(/* @vite-ignore */ url) as T;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function sourceRevision(source: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
 
 export async function loadBonusStory(code: string): Promise<StoryConfig> {
   if (!promoCodePattern.test(code)) throw new DOMException('Invalid code', 'OperationError');
@@ -18,17 +34,21 @@ export async function loadBonusStory(code: string): Promise<StoryConfig> {
   const payload = JSON.parse(new TextDecoder().decode(plaintext)) as CampaignPackage | StoryConfig;
   let config: StoryConfig;
   if ('story' in payload) {
-    const url = URL.createObjectURL(new Blob([payload.source], { type: 'text/javascript' }));
-    try {
-      const { default: rules, challenges, compatibleReplayRevision } = await import(/* @vite-ignore */ url) as {
-        default: StoryConfig['rules']; challenges?: StoryConfig['challenges']; compatibleReplayRevision?: string;
-      };
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload.source));
-      const replayRevision = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-      config = { ...payload.story, rules, challenges, replayRevision, compatibleReplayRevision };
-    } finally {
-      URL.revokeObjectURL(url);
+    const { default: baseRules, challenges, compatibleReplayRevision } = await importSource<{
+      default?: StoryConfig['rules']; challenges?: StoryConfig['challenges']; compatibleReplayRevision?: string;
+    }>(payload.source);
+    const rules = { ...baseRules };
+    const levels = [...payload.story.levels];
+    const levelReplayRevisions: Record<number, string> = {};
+    for (const source of payload.levels ?? []) {
+      const { level, default: rule } = await importSource<{ level: CampaignLevel; default: StoryRuleFactory }>(source);
+      if (Object.prototype.hasOwnProperty.call(rules, level.rule)) throw Error('Duplicate campaign rule');
+      rules[level.rule] = rule;
+      levelReplayRevisions[levels.length] = await sourceRevision(source);
+      levels.push(level);
     }
+    config = { ...payload.story, levels, rules, challenges, replayRevision: await sourceRevision(payload.source),
+      levelReplayRevisions, compatibleReplayRevision };
   } else {
     config = payload;
   }

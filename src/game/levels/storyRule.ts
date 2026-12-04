@@ -23,6 +23,9 @@ export type StoryRule = {
   readonly covered?: ReadonlySet<number>;
   revealTile?(state: FallingState, position: Position): number | undefined;
   canTarget?(state: FallingState, position: Position): boolean;
+  clear?(state: FallingState, position: Position, usingTool: boolean, opponent: boolean): Clear;
+  canPlay?(state: FallingState, toolCharges: number): boolean;
+  opponentMove?(state: FallingState): Position | undefined;
   afterClear?(before: FallingState, result: Clear, toolCharges: number): RuleEffects | void;
   afterRow?(state: FallingState): RuleEffects | void;
 };
@@ -30,6 +33,7 @@ export type StoryRule = {
 export type StoryRuleFactory = (state: FallingState, helpers: {
   random: SeededRNG;
   findRemoval: typeof findRemoval;
+  findGroup: typeof import('../logic/falling').findGroup;
   ensureGroup: typeof ensureGroup;
   itemTile: number;
   groupTile: number;

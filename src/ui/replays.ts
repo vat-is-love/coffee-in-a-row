@@ -42,7 +42,7 @@ export function replayRevision(config: StoryConfig, level: number): string {
   const stage = config.levels[level];
   const revisionStage = stage?.tileImages ? { ...stage } : stage;
   if (revisionStage?.tileImages) delete revisionStage.tileImages;
-  return replayFingerprint([revisionStage, config.thirdStar, config.withoutLives, config.replayRevision]);
+  return replayFingerprint([revisionStage, config.thirdStar, config.withoutLives, config.levelReplayRevisions?.[level] ?? config.replayRevision]);
 }
 
 export function matchesReplayRevision(config: StoryConfig, replay: GameReplay): boolean {

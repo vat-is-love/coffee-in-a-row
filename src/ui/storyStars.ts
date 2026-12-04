@@ -1,11 +1,11 @@
 import { awardSpeed, speedMarks, t, type Awards } from './preferences';
 
-export function storyStars(awards: Awards, className: 'level-stars' | 'story-attempt-stars'): HTMLElement {
+export function storyStars(awards: Awards, className: 'level-stars' | 'story-attempt-stars', singleStar = false): HTMLElement {
   const stars = document.createElement('span');
   stars.className = className;
   const blue = ((awards.normal ?? 0) | (awards.thoughtful ?? 0) | (awards.meditative ?? 0)) & 16;
-  const speeds = [0, 1, 2, 3].map(star => awardSpeed(awards, star));
-  if (!speeds[3]) speeds.pop();
+  const speeds = (singleStar ? [0] : [0, 1, 2, 3]).map(star => awardSpeed(awards, star));
+  if (!singleStar && !speeds[3]) speeds.pop();
   const marks: string[] = [];
   for (const [star, speed] of speeds.entries()) {
     const icon = document.createElement('span');

@@ -11,7 +11,11 @@ function encryptBonusStory(source: string, code: string): Buffer {
   const cipher = createCipheriv('aes-128-gcm', Buffer.from(code, 'hex'), iv);
   const rules = source.replace(/\.json$/, '-rules.mjs');
   const json = readFileSync(source, 'utf8');
-  const story = JSON.parse(json) as StoryConfig;
+  const { levelModules = [], ...story } = JSON.parse(json) as StoryConfig & { levelModules?: string[] };
+  const levels = levelModules.map(file => {
+    if (!/^[a-z0-9-]+\.mjs$/.test(file)) throw Error(`Invalid story level module: ${file}`);
+    return readFileSync(path.resolve(path.dirname(source), file), 'utf8');
+  });
   const images = new Map<string, string>();
   for (const level of story.levels) {
     level.tileImages = level.tileImages?.map(file => {
@@ -25,8 +29,8 @@ function encryptBonusStory(source: string, code: string): Buffer {
     });
   }
   if (story.levels.some(level => level.rule) && !existsSync(rules)) throw Error('Missing restricted campaign rules.');
-  const payload = existsSync(rules)
-    ? JSON.stringify({ story, source: readFileSync(rules, 'utf8') })
+  const payload = existsSync(rules) || levels.length
+    ? JSON.stringify({ story, source: existsSync(rules) ? readFileSync(rules, 'utf8') : '', levels })
     : JSON.stringify(story);
   return Buffer.concat([iv, cipher.update(payload), cipher.final(), cipher.getAuthTag()]);
 }
