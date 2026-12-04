@@ -96,13 +96,18 @@ function storyLevelDetails(
   const conditions = addSection(t('Victory conditions'), storyVictoryCondition(stage, withoutLives));
   const noHearts = withoutLives || (stage.createRule ? !stage.ruleLives : stage.level.refillAfterRemoval);
   const stars = document.createElement('p');
-  stars.textContent = t(noHearts
+  stars.textContent = stage.secondStarText?.[language] ?? (stage.singleStar ? t('Win the level.') : t(noHearts
     ? stage.createRule && !thirdStar ? 'In a level without lives, every win earns the second star.' :
       'Without lives, winning earns two stars. The third star requires a separate challenge.'
-    : 'Win the level for the first star. Win without losing a life for the second star.');
+    : 'Win the level for the first star. Win without losing a life for the second star.'));
+  if (stage.secondStarText) {
+    const heading = document.createElement('strong');
+    heading.textContent = t('Second star');
+    conditions.append(heading);
+  }
   conditions.append(stars);
   const completed = levelIndex < getStoryCheckpoint(mode);
-  if (completed || thirdStar || stage.createRule) {
+  if (!stage.singleStar && (completed || thirdStar || stage.createRule)) {
     addSection(t('Third star')).append(storyChallengeHint(thirdStar, completed));
   }
   return details;

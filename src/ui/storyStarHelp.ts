@@ -16,7 +16,7 @@ export function storyChallengeHint(challenge: StoryChallenge | undefined, reveal
   return locked;
 }
 
-export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: boolean, revealed: boolean, singleStar = false): HTMLElement {
+export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: boolean, revealed: boolean, singleStar = false, secondStarText?: string): HTMLElement {
   const rules = document.createElement('dl');
   rules.className = 'story-star-rules';
   const addRule = (label: string, text?: string) => {
@@ -30,17 +30,19 @@ export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: 
 
   addRule('First star', 'Win the level.');
   if (singleStar) return rules;
-  addRule('Second star', hasLives ? 'Win without losing a life.' : 'In a level without lives, every win earns the second star.');
+  const second = addRule('Second star', hasLives ? 'Win without losing a life.' : 'In a level without lives, every win earns the second star.');
+  if (secondStarText) second.textContent = secondStarText;
   const third = addRule('Third star', challenge ? 'Win and complete this challenge in the same attempt.' : undefined);
   third.append(storyChallengeHint(challenge, revealed));
-  const blue = addRule('Blue third star', !challenge ? 'Unavailable on this level.' : hasLives
+  const blue = addRule('Blue third star', !challenge ? 'Unavailable on this level.' : secondStarText
+    ? 'Earn the second and third stars in the same attempt.' : hasLives
     ? 'Earn the third star without losing a life in that attempt.'
     : 'In a level without lives, the third star is always blue.');
   blue.previousElementSibling!.classList.add('blue-third-star');
   return rules;
 }
 
-export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLives: boolean, singleStar = false): HTMLButtonElement {
+export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLives: boolean, singleStar = false, secondStarText?: string): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'story-star-help';
@@ -56,7 +58,7 @@ export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLi
         <button class="settings-close" aria-label="${t('Close')}">×</button>
         <h1 id="story-star-help-title">${t('How to earn stars')}</h1>
       </form>`;
-    dialog.append(storyStarRules(challenge, hasLives, true, singleStar));
+    dialog.append(storyStarRules(challenge, hasLives, true, singleStar, secondStarText));
     installMenuKeyboard(dialog);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     button.closest('dialog')!.append(dialog);

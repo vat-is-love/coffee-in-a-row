@@ -14,7 +14,7 @@ import { showStoryResult } from '../../ui/storyResult';
 import { storyStarHelpButton } from '../../ui/storyStarHelp';
 import { createStoryGoal, type StoryIcon } from '../levels/storyGoal';
 import { createStoryTileTexture, drawStoryIcon } from '../render/storyIcons';
-import type { RuleEffects, StoryRule } from '../levels/storyRule';
+import type { RuleEffects, StoryClear, StoryRule } from '../levels/storyRule';
 import { SeededRNG } from '../logic/rng';
 import { levelSeed } from '../levels/initial';
 import { competitiveReplayRevision, replayActions, replayControls, replayFingerprint, replayRevision, startReplay,
@@ -95,6 +95,9 @@ export class FallingScene extends Scene {
   private toolCounter?: GameObjects.Text;
   private goalOverlay?: GameObjects.Graphics;
   private columnTargets = new Map<number, GameObjects.Text>();
+  private tileHealthOverlay?: GameObjects.Graphics;
+  private opponentCuePosition?: Position;
+  private opponentCueSprites: GameObjects.Image[] = [];
   private storyIcons = new Map<number, Textures.CanvasTexture>();
   private colorCounters: { text: GameObjects.Text; reward: GameObjects.Image }[] = [];
   private groupMarkers: { empty: GameObjects.Arc; tile: GameObjects.Image }[] = [];
@@ -177,6 +180,7 @@ export class FallingScene extends Scene {
     this.droppingRow = false;
     this.isProcessing = this.briefingOpen = this.gameOver = false;
     this.opponentPlaying = false;
+    this.opponentCuePosition = undefined;
     this.cleared = 0;
     this.buffUsed = false;
     this.challengeProgress = this.secretProgress = 0;
@@ -296,7 +300,7 @@ export class FallingScene extends Scene {
       previewRow: [...this.previewRow], cleared: this.cleared, buffUsed: this.buffUsed,
       challengeProgress: this.challengeProgress, secretProgress: this.secretProgress,
       lifeCharge: this.lifeCharge, displayedLifeCharge: this.displayedLifeCharge, lifeLost: this.lifeLost,
-      toolCharges: this.toolCharges, toolArmed: this.toolArmed
+      toolCharges: this.toolCharges, toolArmed: this.toolArmed, opponentCuePosition: this.opponentCuePosition
     };
     const restoreGoal = this.goal?.checkpoint();
     const restoreRule = this.rule?.checkpoint();
@@ -408,6 +412,11 @@ export class FallingScene extends Scene {
     this.boardContainer.add([surface, this.danger]);
     this.createGoalOverlay();
     this.renderBoard();
+    this.tileHealthOverlay = this.rule?.tileHealth ? this.add.graphics() : undefined;
+    if (this.tileHealthOverlay) this.boardContainer.add(this.tileHealthOverlay);
+    this.drawTileHealth();
+    this.opponentCueSprites = this.opponentCuePosition ? this.makeOpponentCue(this.opponentCuePosition, 0) : [];
+    this.opponentCueSprites.forEach(sprite => sprite.setAlpha(0.7));
     this.createBoardFooter();
     const firstRow = this.rule?.opponentMove
       ? this.state.grid.findIndex((cells, row) => cells.some((_, col) => findRemoval(this.state.grid, { row, col }).length))
@@ -518,6 +527,19 @@ export class FallingScene extends Scene {
         const y = Math.floor(index / cols) * 64;
         overlay.fillStyle(0xfff6da, 0.66).fillRoundedRect(x + 2, y + 2, 60, 60, 10);
       }
+    }
+  }
+
+  private drawTileHealth(): void {
+    const overlay = this.tileHealthOverlay;
+    if (!overlay) return;
+    overlay.clear();
+    this.boardContainer.bringToTop(overlay);
+    for (const { row, col, hp, maxHp } of this.rule?.tileHealth?.(this.state) ?? []) {
+      const x = col * 64 + 10;
+      const y = row * 64 + 53;
+      overlay.fillStyle(0x4b2835).fillRoundedRect(x, y, 44, 5, 2);
+      if (hp > 0) overlay.fillStyle(hp === 1 ? 0xff525d : 0x9cdf78).fillRoundedRect(x, y, 44 * hp / maxHp, 5, 2);
     }
   }
 
@@ -902,16 +924,21 @@ export class FallingScene extends Scene {
     arrow.destroy();
   }
 
-  private async playOpponentCue({ row, col }: Position): Promise<void> {
-    if (!this.storyStage?.opponentCue || this.reducedMotion) return;
+  private makeOpponentCue({ row, col }: Position, offset: number): GameObjects.Image[] {
     const x = col * 64 + 32;
     const y = row * 64 + 32;
-    const upper = this.add.image(x, y - 34, this.tileTexture(-4));
-    const lower = this.add.image(x, y + 34, this.tileTexture(-4)).setFlipY(true);
+    const upper = this.add.image(x, y - offset, this.tileTexture(-4));
+    const lower = this.add.image(x, y + offset, this.tileTexture(-4)).setFlipY(true);
     this.boardContainer.add([upper, lower]);
-    await Promise.all([this.animate([upper], { y }, 260), this.animate([lower], { y }, 260)]);
-    upper.destroy();
-    lower.destroy();
+    return [upper, lower];
+  }
+
+  private async playOpponentCue(pos: Position): Promise<void> {
+    if (!this.storyStage?.opponentCue) return;
+    this.opponentCuePosition = pos;
+    this.opponentCueSprites = this.makeOpponentCue(pos, this.reducedMotion ? 0 : 34);
+    if (!this.reducedMotion) await this.animate(this.opponentCueSprites, { y: pos.row * 64 + 32 }, 260);
+    this.opponentCueSprites.forEach(sprite => sprite.setAlpha(0.7));
   }
 
   private async applyRuleEffects(effects: RuleEffects | void): Promise<void> {
@@ -972,16 +999,33 @@ export class FallingScene extends Scene {
     const rule = this.rule;
     if (rule?.opponentMove) {
       while (!this.gameOver) {
+        this.opponentCueSprites.forEach(sprite => sprite.destroy());
+        this.opponentCueSprites = [];
+        this.opponentCuePosition = undefined;
         const next = rule.opponentMove(this.state);
         if (next) await this.clearTurn(next, false, true);
+        else if (rule.recolorTurn) await this.recolorTurn(true);
         if (this.gameOver || rule.canPlay?.(this.state, this.toolCharges) !== false) break;
-        if (!next) {
+        if (rule.recolorTurn) await this.recolorTurn(false);
+        else if (!next) {
           this.loseRound(this.storyStage?.stalemateText?.[getPreferences().language]);
           return;
         }
       }
     }
     this.processPending();
+  }
+
+  private async recolorTurn(opponent: boolean): Promise<void> {
+    const changed = this.rule?.recolorTurn?.(this.state, opponent) ?? [];
+    this.isProcessing = true;
+    this.opponentPlaying = opponent;
+    this.showGroup(null);
+    this.updateHUD();
+    await Promise.all(changed.map(({ row, col }) => this.flipTile(this.board[row][col]!, this.state.grid[row][col])));
+    this.isProcessing = false;
+    this.opponentPlaying = false;
+    if (!this.finishRuleTurn()) this.updateHUD();
   }
 
   private async clearTurn(pos: Position, incomingItem: boolean, opponent = false): Promise<boolean> {
@@ -991,7 +1035,7 @@ export class FallingScene extends Scene {
     if (usingTool && (!this.toolCharges || !this.rule?.canTarget?.(this.state, pos))) return false;
     const rule = this.rule;
     const reveal = rule?.revealTile?.bind(rule, this.state);
-    const result = rule?.clear?.(this.state, pos, usingTool, opponent) ??
+    const result: StoryClear = rule?.clear?.(this.state, pos, usingTool, opponent) ??
       clearAt(this.state, pos, this.level, incomingItem, usingTool ? [pos] : undefined, reveal);
     if (!result.removed.length) return false;
     if (!opponent) this.recording?.turns.push([Math.round(this.elapsed), pos.row, pos.col, Number(usingTool) | (Number(incomingItem) << 1)]);
@@ -1025,7 +1069,20 @@ export class FallingScene extends Scene {
     const turnMs = turnDuration(this.state.rowsAdded, this.level);
     if (usingTool) await this.playTool(pos);
     if (opponent) await this.playOpponentCue(pos);
-    if (this.columnTargets.size) {
+    const { shots } = result;
+    if (shots?.length) {
+      const hitTiles = new Set(shots.map(({ to }) => this.board[to.row][to.col]!.sprite));
+      const projectiles = shots.map(({ from, to }) => ({ sprite: this.board[from.row][from.col]!.sprite, to }));
+      const animated = new Set([...hitTiles, ...projectiles.map(({ sprite }) => sprite)]);
+      await Promise.all([
+        ...projectiles.map(({ sprite, to }) => {
+          this.boardContainer.bringToTop(sprite);
+          return this.animate([sprite], { y: to.row * 64 + 32, alpha: 0.3 }, turnMs * 0.48);
+        }),
+        this.spinAway(removed.map(tile => tile.sprite).filter(sprite => !animated.has(sprite)), turnMs * 0.48)
+      ]);
+      if (!this.reducedMotion) await this.animate([...hitTiles], { x: '+=5', yoyo: true }, 65);
+    } else if (this.columnTargets.size) {
       removed.forEach(tile => this.boardContainer.bringToTop(tile.sprite));
       await this.animate(removed.map(tile => tile.sprite), { y: this.columnTargetY, alpha: 0.3 }, turnMs * 0.48);
     } else if ((rowClear || columnClear) && !removedTiles.includes(BOMB_ITEM) && !this.reducedMotion) {
@@ -1096,6 +1153,8 @@ export class FallingScene extends Scene {
     this.state = result.state;
     this.settlingPreview = null;
     if (effects) await this.applyRuleEffects(effects);
+    this.drawTileHealth();
+    this.opponentCueSprites.forEach(sprite => this.boardContainer.bringToTop(sprite));
     // Reduced motion and short falls retain the same gameplay rate limit.
     await this.wait(Math.max(1, turnMs * this.animationScale - (this.time.now - started)));
     this.removingTiles.clear();
@@ -1145,7 +1204,7 @@ export class FallingScene extends Scene {
     const next = this.levelIndex + 1;
     const finished = next === this.story.stages.length;
     const singleStar = this.storyStage?.singleStar;
-    const earnedSecondStar = !singleStar && !this.lifeLost;
+    const earnedSecondStar = !singleStar && (this.rule?.secondStar ?? !this.lifeLost);
     const earnedThirdStar = !singleStar && this.activeChallenge?.qualifies(this.state.grid, this.challengeProgress) === true;
 
     const earnedFourthStar = !singleStar && (this.storyStage?.fourthStar?.qualifies(this.state.grid, this.secretProgress) === true ||
@@ -1165,7 +1224,8 @@ export class FallingScene extends Scene {
     details.className = 'story-result-rating';
     const stars = storyStars({ [this.speed]: 1 | (Number(earnedSecondStar) << 1) | (Number(earnedThirdStar) << 2) |
       (Number(earnedFourthStar) << 3) | (Number(earnedThirdStar && earnedSecondStar) << 4) }, 'story-attempt-stars', singleStar);
-    details.append(stars, storyStarHelpButton(this.activeChallenge, this.hasLives, singleStar));
+    details.append(stars, storyStarHelpButton(this.activeChallenge, this.hasLives, singleStar,
+      this.storyStage?.secondStarText?.[getPreferences().language]));
     const recording = this.finishRecording('won');
     const cleanup = showStoryResult(
       finished ? messages.victory : messages.levelComplete,

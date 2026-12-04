@@ -2,7 +2,7 @@ import type { FallingScene } from '../game/scenes/FallingScene';
 import { isStoryMode } from '../game/levels/story';
 import { rowsPerLife } from '../game/render/storyLives';
 import { installMenuKeyboard } from './keyboard';
-import { getStoryCheckpoint, t } from './preferences';
+import { getPreferences, getStoryCheckpoint, t } from './preferences';
 import { storyVictoryCondition } from './storyIntro';
 import { storyStarRules } from './storyStarHelp';
 
@@ -22,7 +22,7 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
     const starsHeading = document.createElement('h2');
     starsHeading.textContent = t('How to earn stars');
     stars.append(starsHeading, storyStarRules(rules.stage.thirdStar, rules.hasLives, rules.levelIndex < getStoryCheckpoint(mode),
-      rules.stage.singleStar));
+      rules.stage.singleStar, rules.stage.secondStarText?.[getPreferences().language]));
 
     const goal = document.createElement('section');
     const goalHeading = document.createElement('h2');

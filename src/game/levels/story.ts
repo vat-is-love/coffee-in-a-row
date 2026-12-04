@@ -79,6 +79,7 @@ export type StoryConfig = {
     ruleLives?: boolean;
     defeatText?: StoryText;
     singleStar?: true;
+    secondStarText?: StoryText;
     opponentCue?: StoryIcon;
     opponentText?: StoryText;
     stalemateText?: StoryText;
@@ -118,7 +119,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
   const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval,
     delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar,
     rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText, tileImages,
-    singleStar, opponentCue, opponentText, stalemateText, remainingProgress }) => {
+    singleStar, secondStarText, opponentCue, opponentText, stalemateText, remainingProgress }) => {
     const { rows, cols, filledBottomRows } = board;
     const target = goal ? goalTarget(goal, board, tileTypes) : targetItems ?? targetTiles;
     if (target === undefined || !Number.isSafeInteger(target) || target < 1 ||
@@ -145,7 +146,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
         (footerIcon && !validStoryIcon(footerIcon)) || (opponentCue && (!createRule || !validStoryIcon(opponentCue)))) {
       throw new RangeError('Invalid Story rule configuration');
     }
-    for (const text of [goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, ruleStar, defeatText,
+    for (const text of [goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, ruleStar, defeatText, secondStarText,
       tool?.label, opponentText, stalemateText]) {
       if (text !== undefined && (!(typeof text?.en === 'string' && text.en.trim()) ||
           !(typeof text?.ru === 'string' && text.ru.trim()))) throw new RangeError('Invalid Story goal text');
@@ -177,7 +178,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
       : challengeById(stageChallenge ?? thirdStar);
     return { level, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, deliveryIcon,
       createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar,
-      singleStar, opponentCue, opponentText, stalemateText, remainingProgress };
+      singleStar, secondStarText, opponentCue, opponentText, stalemateText, remainingProgress };
   });
   return { stages, messages, withoutLives };
 }

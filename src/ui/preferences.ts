@@ -284,6 +284,7 @@ const russian: Record<string, string> = {
   'In a level without lives, every win earns the second star.': 'На уровне без жизней вторая звезда даётся за победу.',
   'Win and complete this challenge in the same attempt.': 'Выиграйте и выполните это условие за одну попытку.',
   'Earn the third star without losing a life in that attempt.': 'Получите третью звезду и не потеряйте ни одной жизни в той же попытке.',
+  'Earn the second and third stars in the same attempt.': 'Выполните условия второй и третьей звёзд в одной попытке.',
   'In a level without lives, the third star is always blue.': 'На уровне без жизней третья звезда всегда голубая.',
   'Clear this level to reveal the hint.': 'Подсказка откроется после прохождения.',
   'This level has no third-star challenge.': 'На этом уровне нет условия для третьей звезды.',
