@@ -42,14 +42,19 @@ export async function loadBonusStory(code: string): Promise<StoryConfig> {
     const levelReplayRevisions: Record<number, string> = {};
     for (const source of payload.levels ?? []) {
       const { level: definition, default: rule } = await importSource<{
-        level: CampaignLevel | ((levels: readonly StoryConfig['levels'][number][]) => CampaignLevel);
+        level: CampaignLevel | CampaignLevel[] | ((levels: readonly StoryConfig['levels'][number][]) => CampaignLevel);
         default: StoryRuleFactory;
       }>(source);
-      const level = typeof definition === 'function' ? definition(levels) : definition;
-      if (Object.prototype.hasOwnProperty.call(rules, level.rule)) throw Error('Duplicate campaign rule');
-      rules[level.rule] = rule;
-      levelReplayRevisions[levels.length] = await sourceRevision(source);
-      levels.push(level);
+      const definitionLevels = typeof definition === 'function' ? [definition(levels)] : [definition].flat();
+      const revision = await sourceRevision(source);
+      for (const name of new Set(definitionLevels.map(level => level.rule))) {
+        if (Object.prototype.hasOwnProperty.call(rules, name)) throw Error('Duplicate campaign rule');
+        rules[name] = rule;
+      }
+      for (const level of definitionLevels) {
+        levelReplayRevisions[levels.length] = revision;
+        levels.push(level);
+      }
     }
     config = { ...payload.story, levels, rules, challenges, replayRevision: await sourceRevision(payload.source),
       levelReplayRevisions, compatibleReplayRevision };

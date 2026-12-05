@@ -143,7 +143,7 @@ export function showStoryIntro(
     details.firstElementChild?.after(label);
   }
   puzzle?.select(stage.clearBoardSeeds ? normalPuzzleTier : hardPuzzleTier);
-  const close = showStoryResult(`${t('Level')} ${levelIndex + 1}`, t(mapScreen || puzzle ? 'Start level' : 'Next'),
+  const close = showStoryResult(`${t('Level')} ${stage.numberLabel}`, t(mapScreen || puzzle ? 'Start level' : 'Next'),
     () => puzzle ? puzzle.start(start) : start(), {
       details,
       className: mapScreen ? undefined : 'story-briefing',

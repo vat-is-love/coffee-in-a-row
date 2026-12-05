@@ -182,7 +182,8 @@ export class FallingScene extends Scene {
       }
       const random = new SeededRNG(this.state.seed);
       this.rule = this.storyStage?.createRule?.(this.state, {
-        random, findGroup, findRemoval, ensureGroup, itemTile: STORY_ITEM, groupTile: RECRUIT_TILE, withoutLives: this.withoutLives
+        random, tileTypes: this.level.board.tileTypes, findGroup, findRemoval, ensureGroup,
+        itemTile: STORY_ITEM, groupTile: RECRUIT_TILE, withoutLives: this.withoutLives
       });
       this.state.seed = random.getSeed();
       const goal = this.storyStage?.goal;
@@ -691,8 +692,8 @@ export class FallingScene extends Scene {
   private createHUD(): void {
     this.hudContainer?.destroy();
     const mode: unknown = this.registry.get('gameMode');
-    const title = this.story && isStoryMode(mode)
-      ? `${storyTitle(mode, getPreferences().language)} · ${t('Level')} ${this.levelIndex + 1}/${this.story.stages.length}`
+    const title = this.storyStage && this.story && isStoryMode(mode)
+      ? `${storyTitle(mode, getPreferences().language)} · ${t('Level')} ${this.storyStage.numberLabel}/${this.story.stages[this.story.stages.length - 1].numberLabel}`
       : t(mode === 'zen' ? 'Zen Mode' : 'FALLING ROWS');
     const hud = createHud(this, title, this.gameOver && !this.playback ? () => this.restartRound() : undefined, !this.playback);
     this.hudContainer = hud.container;

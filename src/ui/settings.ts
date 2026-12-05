@@ -2,7 +2,7 @@ import { installMenuKeyboard, keyActivates, keyDirection } from './keyboard';
 import { backupControls, installBackupControls, refreshBackupStatus } from './backup';
 import { version as appVersion } from '../../package.json';
 import { checkApkUpdate, isAndroidApp, supportsApkUpdates, updateGame } from '../pwa';
-import { getStoryConfig, isStoryMode, loadStory, registerBonusStory, storyTitle, victoryEndingStars, type StoryMode } from '../game/levels/story';
+import { getStoryConfig, isStoryMode, loadStory, registerBonusStory, storyLevelNumber, storyTitle, victoryEndingStars, type StoryMode } from '../game/levels/story';
 import { loadBonusStory } from '../game/levels/bonusStory';
 import { t, getCampaignPromoCode, getPreferences, getStoryAwards, getStoryCheckpoint, isGameSpeed, speedMarks, resetStoryProgress, saveCampaignPromoCode, savePreferences, tileStyles, type Language, type Mode } from './preferences';
 import type { FallingScene } from '../game/scenes/FallingScene';
@@ -140,7 +140,7 @@ export function installSettings(game: Game): void {
       const mode = replay.campaign;
       const title = mode === 'classic' || mode === 'falling' || mode === 'zen'
         ? t(competitiveTitles[mode])
-        : [storyTitle(mode, getPreferences().language), `${t('Level')} ${replay.level + 1}`].filter(Boolean).join(' · ');
+        : [storyTitle(mode, getPreferences().language), `${t('Level')} ${storyLevelNumber(getStoryConfig(mode)?.levels[replay.level], replay.level)}`].filter(Boolean).join(' · ');
       const label = `${title} ${speedMarks[replay.speed]}`.trim();
       addButton(received ? `${label} · ${t('Received replay')}` : label,
         () => void openReplay(replay, status), entry);
@@ -270,7 +270,7 @@ export function installSettings(game: Game): void {
     for (let index = count - 1; index >= 0; index--) {
       const canPreview = index <= completed || (debug && config.levels[index].clearBoardGroups !== undefined);
       const state = index < completed ? t('Completed') : !canPreview ? t('Locked') : '';
-      const label = `${t('Level')} ${index + 1}`;
+      const label = `${t('Level')} ${storyLevelNumber(config.levels[index], index)}`;
       const button = addButton(state ? `${label} · ${state}${canPreview ? '' : ' 🔒'}` : label,
         canPreview ? () => previewStoryLevel(mode, index) : undefined, map);
       const { victory, singleStar } = config.levels[index];

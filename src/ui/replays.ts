@@ -1,4 +1,4 @@
-import type { StoryConfig } from '../game/levels/story';
+import { getStoryConfig, storyLevelNumber, type StoryConfig } from '../game/levels/story';
 import { match3Level } from '../game/levels/match3';
 import { fallingLevel } from '../game/logic/falling';
 import { isGameSpeed, t, type GameSpeed, type Mode } from './preferences';
@@ -214,7 +214,9 @@ export function replayActions(replay: GameReplay, allowSave = true): HTMLElement
     const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
     const download = document.createElement('a');
     download.href = url;
-    download.download = `coffee-replay-${replay.level + 1}.coffee-replay`;
+    const mode = replay.campaign;
+    const level = mode === 'classic' || mode === 'falling' || mode === 'zen' ? undefined : getStoryConfig(mode)?.levels[replay.level];
+    download.download = `coffee-replay-${storyLevelNumber(level, replay.level)}.coffee-replay`;
     download.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, actions);

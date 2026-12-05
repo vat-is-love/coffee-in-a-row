@@ -56,6 +56,7 @@ export type StoryRule = {
 
 export type StoryRuleFactory = (state: FallingState, helpers: {
   random: SeededRNG;
+  tileTypes: number;
   findRemoval: typeof findRemoval;
   findGroup: typeof import('../logic/falling').findGroup;
   ensureGroup: typeof ensureGroup;
