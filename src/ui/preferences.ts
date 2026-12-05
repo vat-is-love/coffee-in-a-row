@@ -96,14 +96,14 @@ export function getStoryAwards(mode: StoryMode, index: number): Awards {
 }
 
 export function saveStoryCheckpoint(
-  storyMode: StoryMode, levelIndex: number, { second, third, fourth = false, speed = 'normal', ending }: {
-    second: boolean; third: boolean; fourth?: boolean; speed?: GameSpeed; ending?: number;
+  storyMode: StoryMode, levelIndex: number, { second, third, fourth = false, blue = second && third, speed = 'normal', ending }: {
+    second: boolean; third: boolean; fourth?: boolean; blue?: boolean; speed?: GameSpeed; ending?: number;
   }
 ): void {
   const checkpoint = getStoryCheckpoint(storyMode);
   const completed = levelIndex - 1;
   const awards = getStoryAwards(storyMode, completed);
-  const earned = 1 | (Number(second) << 1) | (Number(third) << 2) | (Number(fourth) << 3) | (Number(second && third) << 4);
+  const earned = 1 | (Number(second) << 1) | (Number(third) << 2) | (Number(fourth) << 3) | (Number(blue) << 4);
   if (speed !== 'normal' || fourth || ending !== undefined || campaignAwards(storyMode)[completed]) {
     const endings = ending === undefined ? awards.endings : [...new Set([...(awards.endings ?? []), ending])];
     const first = [0, 1, 2, 3].map(star => awardSpeed(awards, star) ?? (earned & (1 << star) ? speed : null));
@@ -119,7 +119,7 @@ export function saveStoryCheckpoint(
   if (third) {
     const key = thirdStarKeys[storyMode];
     pendingStoryStars[key] = [...new Set([...getStoryStarIndices(key), completed])];
-    if (second) {
+    if (blue) {
       const blueKey = blueThirdStarKeys[storyMode];
       pendingStoryStars[blueKey] = [...new Set([...getStoryStarIndices(blueKey), completed])];
     }
@@ -268,7 +268,15 @@ const russian: Record<string, string> = {
   'Reset progress': 'Сбросить прогресс',
   'Reset all progress for this campaign?': 'Сбросить весь прогресс этой кампании?',
   'Stars': 'Звёзды',
+  'Difficulty': 'Сложность',
+  'Easy': 'Простой',
+  'Normal difficulty': 'Нормальный',
+  'Hard': 'Сложный',
+  'Very hard': 'Очень сложный',
+  'Preparing the board…': 'Готовим поле…',
   'Blue third star': 'Голубая третья звезда',
+  'Blue fourth star': 'Голубая четвёртая звезда',
+  'Show next move': 'Показать следующий ход',
   'Story without lives': 'История без жизней',
   'From the next attempt, you lose if the next row has no room to land.': 'Со следующей попытки вы проигрываете, если очередному ряду не хватает места на поле.',
   'Next': 'Дальше',

@@ -25,3 +25,14 @@ declare module '@game/levels/story-challenges.mjs' {
 }
 
 interface Window { CoffeeRecovery?: { diagnostics(): { webBuild: string; stage: string; ready: boolean; online: boolean; events: unknown[] }; isReady(): boolean; log(kind: string, detail?: string): void; stage(value: string): void; ready(): void; fail(code: string): void }; }
+
+declare module '@game/levels/clear-board-puzzles.mjs' {
+  type Engine = typeof import('./game/logic/falling');
+  type Level = import('./game/logic/falling').FallingLevel;
+  type State = import('./game/logic/falling').FallingState;
+  type Position = import('./game/logic/types').Position;
+  export function puzzleFromSeed(level: Level, tier: number, seed: number,
+    engine: Pick<Engine, 'createFalling'> & { SeededRNG: typeof import('./game/logic/rng').SeededRNG }): State;
+  export function certifyPuzzle(state: State, level: Level, tier: number,
+    engine: Pick<Engine, 'clearAt' | 'findGroup'>, limit?: number): Position[] | null;
+}

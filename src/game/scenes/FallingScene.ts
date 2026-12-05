@@ -6,7 +6,7 @@ import { createStoryLives, renderStoryLives, rowsPerLife, storyLives } from '../
 import { awardSpeed, gameSpeeds, getPreferences, getStoryAwards, saveStoryCheckpoint, t, vibrate } from '../../ui/preferences';
 import { Scene, GameObjects, Input, type Textures } from 'phaser';
 import { fallingLevel, createFalling, clearAt, ensureGroup, findGroup, findRemoval, addFallingRow, recoverOverflow, rowInterval, ROW_CLEAR_ITEM, COLUMN_CLEAR_ITEM, BOMB_ITEM, STORY_ITEM, RECRUIT_TILE, BUFF_TILES, turnDuration, type FallingLevel, type FallingState } from '../logic/falling';
-import { getStoryConfig, isStoryMode, loadStory, storyTitle, type StoryChallenge, type StoryChallengeEvent, type StoryMode } from '../levels/story';
+import { getStoryConfig, isStoryMode, loadStory, storyTitle, victoryEndingStars, type StoryChallenge, type StoryChallengeEvent, type StoryMode } from '../levels/story';
 import type { Position } from '../logic/types';
 import { showFallingLeaderboard } from '../../ui/fallingLeaderboard';
 import { showStoryIntro } from '../../ui/storyIntro';
@@ -20,8 +20,10 @@ import { levelSeed } from '../levels/initial';
 import { competitiveReplayRevision, replayActions, replayControls, replayFingerprint, replayRevision, startReplay,
   type GameReplay, type ReplayOptions } from '../../ui/replays';
 import { storyStars } from '../../ui/storyStars';
-import { clearBoardDebugForm, storyDebugEnabled } from '../../ui/storyDebug';
+import { clearBoardDebugForm, puzzleHintButton, storyDebugEnabled } from '../../ui/storyDebug';
 import { clearBoardGroupCount } from '../logic/clearBoard';
+import { normalPuzzleTier, puzzleSolution, puzzleState, puzzleTier, sparePuzzleSeed } from '../logic/puzzleGeneration';
+import { prepareStoryPuzzle, puzzleAwardRules } from '../../ui/storyPuzzle';
 
 type TileView = Position & { sprite: GameObjects.Image };
 const previewHoldMs = 150;
@@ -41,6 +43,10 @@ export class FallingScene extends Scene {
   private highlights: GameObjects.Image[] = [];
   private remaining = 0;
   private debugClearBoard = false;
+  private puzzleSeed?: number;
+  private puzzleHint?: {
+    button: HTMLButtonElement; outline: GameObjects.Graphics; path: Position[]; pressed: boolean;
+  };
   private preview: GameObjects.Image[] = [];
   private previewContainer!: GameObjects.Container;
   private previewRow: number[] = [];
@@ -134,8 +140,8 @@ export class FallingScene extends Scene {
 
   constructor() { super({ key: 'FallingScene' }); }
 
-  create({ levelIndex = 0, skipBriefing = false, playback, groupCount }: {
-    levelIndex?: number; skipBriefing?: boolean; playback?: ReplayOptions; groupCount?: number;
+  create({ levelIndex = 0, skipBriefing = false, playback, groupCount, puzzleSeed }: {
+    levelIndex?: number; skipBriefing?: boolean; playback?: ReplayOptions; groupCount?: number; puzzleSeed?: number;
   } = {}): void {
     const mode: unknown = this.registry.get('gameMode');
     this.playback = playback;
@@ -153,14 +159,17 @@ export class FallingScene extends Scene {
       this.story = config ? loadStory(config) : undefined;
       this.levelIndex = levelIndex;
       this.level = this.storyStage?.level ?? fallingLevel;
-      this.debugClearBoard = !playback && this.level.clearBoardGroups !== undefined && storyDebugEnabled();
+      const puzzleSeeds = this.storyStage?.clearBoardSeeds;
+      this.puzzleSeed = puzzleSeeds ? playback?.replay.seed ?? puzzleSeed ??
+        (skipBriefing ? sparePuzzleSeed(this.level, puzzleSeeds[normalPuzzleTier]) : undefined) : undefined;
+      this.debugClearBoard = !playback && !puzzleSeeds && this.level.clearBoardGroups !== undefined && storyDebugEnabled();
       if (this.debugClearBoard && groupCount !== undefined && clearBoardGroupCount(this.level.board, groupCount)) {
         this.level = { ...this.level, clearBoardGroups: groupCount };
       }
       this.withoutLives = playback?.replay.withoutLives ??
         (!!this.storyStage && (this.story?.withoutLives === true || getPreferences().storyWithoutLives));
-      const seed = playback?.replay.seed ?? levelSeed(this.level.random);
-      this.state = createFalling(seed, this.level);
+      const seed = this.puzzleSeed ?? playback?.replay.seed ?? levelSeed(this.level.random);
+      this.state = this.puzzleSeed !== undefined ? puzzleState(this.level, seed) : createFalling(seed, this.level);
       if (!playback && !this.debugClearBoard && config && this.storyStage && isStoryMode(mode)) {
         this.recording = startReplay(mode, levelIndex, replayRevision(config, levelIndex), seed, this.speed, this.withoutLives);
       } else if (!playback && (mode === 'falling' || mode === 'zen')) {
@@ -212,6 +221,7 @@ export class FallingScene extends Scene {
       () => !this.briefingOpen && this.sys.isPaused(),
       () => this.gameOver || this.failed, this.reducedMotion);
     this.layout();
+    if (!playback && this.puzzleSeed !== undefined && storyDebugEnabled()) this.installPuzzleHint();
     if (this.debugClearBoard) {
       const { form, refresh } = clearBoardDebugForm(this.level.board, this.level.clearBoardGroups!, groupCount => {
         if (!this.sys.isActive() || this.isProcessing) return;
@@ -233,6 +243,7 @@ export class FallingScene extends Scene {
       this.showGroup(null);
       showBoardCursor(this.boardContainer, this.cursor, null);
       this.pendingOutline.clear();
+      this.puzzleHint?.outline.clear();
     };
     this.events.on('pause', hideGroups);
     this.events.on('resume', this.refreshCursor, this);
@@ -256,7 +267,11 @@ export class FallingScene extends Scene {
       this.scene.pause();
       const cleanup = showStoryIntro(
         mode, levelIndex, stage, this.textures,
-        () => {
+        puzzleSeed => {
+          if (puzzleSeed !== undefined) {
+            this.scene.restart({ levelIndex, skipBriefing: true, puzzleSeed });
+            return;
+          }
           this.events.off('shutdown', cleanup);
           this.briefingOpen = false;
           this.scene.resume();
@@ -633,7 +648,7 @@ export class FallingScene extends Scene {
     const title = this.story && isStoryMode(mode)
       ? `${storyTitle(mode, getPreferences().language)} · ${t('Level')} ${this.levelIndex + 1}/${this.story.stages.length}`
       : t(mode === 'zen' ? 'Zen Mode' : 'FALLING ROWS');
-    const hud = createHud(this, title, this.gameOver && !this.playback ? () => this.replayRound() : undefined, !this.playback);
+    const hud = createHud(this, title, this.gameOver && !this.playback ? () => this.restartRound() : undefined, !this.playback);
     this.hudContainer = hud.container;
     this.scoreText = hud.score;
     this.timerText = hud.progress;
@@ -859,10 +874,48 @@ export class FallingScene extends Scene {
     });
   }
 
+  private installPuzzleHint(): void {
+    const button = puzzleHintButton();
+    const outline = this.add.graphics();
+    this.boardContainer.add(outline);
+    const path = puzzleSolution(this.state, this.level, puzzleTier(this.puzzleSeed!)) ?? [];
+    this.puzzleHint = { button, outline, path, pressed: false };
+    const refreshLabel = () => button.setAttribute('aria-label', t('Show next move'));
+    refreshLabel();
+    button.addEventListener('click', () => {
+      if (!this.sys.isActive() || !this.puzzleHint) return;
+      this.puzzleHint.pressed = !this.puzzleHint.pressed;
+      this.refreshPuzzleHint();
+    });
+    this.refreshPuzzleHint();
+    this.game.events.on('language-changed', refreshLabel);
+    this.events.once('shutdown', () => {
+      button.parentElement?.remove();
+      this.game.events.off('language-changed', refreshLabel);
+      this.puzzleHint = undefined;
+    });
+  }
+
+  private refreshPuzzleHint(): void {
+    const hint = this.puzzleHint;
+    if (!hint) return;
+    const next = hint.path[0];
+    hint.button.disabled = !next || this.gameOver;
+    hint.button.setAttribute('aria-pressed', String(hint.pressed));
+    hint.outline.clear();
+    if (!next || !hint.pressed || this.isProcessing || this.gameOver) return;
+    hint.outline.lineStyle(3, 0x73caff);
+    for (const { row, col } of findGroup(this.state.grid, next)) {
+      hint.outline.strokeRoundedRect(col * 64 + 4, row * 64 + 4, 56, 56, 8);
+    }
+    this.boardContainer.bringToTop(hint.outline);
+  }
+
   private refreshCursor(): void {
     const visible = this.registry.get('keyboardInput') && !this.gameOver;
     if (visible) this.showGroup(this.selected);
     showBoardCursor(this.boardContainer, this.cursor, visible ? this.selected : null);
+    this.refreshPuzzleHint();
   }
 
   private keyDown(event: KeyboardEvent): void {
@@ -1075,6 +1128,16 @@ export class FallingScene extends Scene {
     const result: StoryClear = rule?.clear?.(this.state, pos, usingTool, opponent) ??
       clearAt(this.state, pos, this.level, incomingItem, usingTool ? [pos] : undefined, reveal);
     if (!result.removed.length) return false;
+    const hint = this.puzzleHint;
+    const next = hint?.path[0];
+    if (hint && next) {
+      if (result.removed.some(({ row, col }) => row === next.row && col === next.col)) {
+        hint.path.shift();
+      } else {
+        hint.path = [];
+        hint.pressed = false;
+      }
+    }
     if (!opponent) this.recording?.turns.push([Math.round(this.elapsed), pos.row, pos.col, Number(usingTool) | (Number(incomingItem) << 1)]);
     if (usingTool) {
       this.toolCharges--;
@@ -1090,6 +1153,7 @@ export class FallingScene extends Scene {
     this.isProcessing = true;
     this.opponentPlaying = opponent;
     this.showGroup(null);
+    this.refreshPuzzleHint();
     const started = this.time.now;
     this.updateHUD();
     const removed = result.removed.map(p => this.board[p.row][p.col]!);
@@ -1201,6 +1265,7 @@ export class FallingScene extends Scene {
     }
     this.isProcessing = false;
     this.opponentPlaying = false;
+    this.refreshPuzzleHint();
     if (!this.finishRuleTurn(effects)) this.updateHUD();
     return true;
   }
@@ -1303,17 +1368,25 @@ export class FallingScene extends Scene {
     const next = this.levelIndex + 1;
     const finished = next === story.stages.length;
     const singleStar = stage.singleStar;
-    const earnedSecondStar = !singleStar && (this.rule?.secondStar ?? !this.lifeLost);
-    const earnedThirdStar = !singleStar && this.activeChallenge?.qualifies(this.state.grid, this.challengeProgress) === true;
+    const tier = this.puzzleSeed === undefined ? undefined : puzzleTier(this.puzzleSeed);
+    const earnedSecondStar = tier === undefined ? !singleStar && (this.rule?.secondStar ?? !this.lifeLost) : tier >= 1;
+    const earnedThirdStar = tier === undefined
+      ? !singleStar && this.activeChallenge?.qualifies(this.state.grid, this.challengeProgress) === true : tier >= 2;
+    const earnedBlueStar = tier === undefined ? earnedThirdStar && earnedSecondStar : tier === 3;
     const awards = getStoryAwards(mode, this.levelIndex);
     const endings = awards.endings ?? [];
-    const endingStar = ending !== undefined && (this.playback ? this.playback.replay.endingStar === true :
-      !awardSpeed(awards, 3) && stage.victory?.endings.every((_, index) => index === ending || endings.includes(index)));
+    const victory = stage.victory;
+    const endingStars = ending !== undefined && victory ? victoryEndingStars(victory, [...endings, ending]) : undefined;
+    const hadFourthStar = !!awardSpeed(awards, 3);
+    const blueFourthStar = !this.playback && victory !== undefined && endingStars?.blue === true &&
+      (!hadFourthStar || !victoryEndingStars(victory, endings).blue);
+    const endingStar = this.playback ? this.playback.replay.endingStar === true :
+      (endingStars?.fourth === true && !hadFourthStar) || blueFourthStar;
     const earnedFourthStar = !singleStar && (stage.fourthStar?.qualifies(this.state.grid, this.secretProgress) === true ||
       (stage.ruleFourthStar === true && this.rule?.fourthStar === true) || endingStar === true);
     if (!this.playback) {
       if (!this.debugClearBoard) {
-        saveStoryCheckpoint(mode, next, { second: earnedSecondStar, third: earnedThirdStar, fourth: earnedFourthStar, speed: this.speed, ending });
+        saveStoryCheckpoint(mode, next, { second: earnedSecondStar, third: earnedThirdStar, fourth: earnedFourthStar, blue: earnedBlueStar, speed: this.speed, ending });
       }
       if (this.recording && ending !== undefined) {
         this.recording.ending = ending;
@@ -1340,9 +1413,10 @@ export class FallingScene extends Scene {
     const details = document.createElement('div');
     details.className = 'story-result-rating';
     const stars = storyStars({ [this.speed]: 1 | (Number(earnedSecondStar) << 1) | (Number(earnedThirdStar) << 2) |
-      (Number(earnedFourthStar) << 3) | (Number(earnedThirdStar && earnedSecondStar) << 4) }, 'story-attempt-stars', singleStar);
+      (Number(earnedFourthStar) << 3) | (Number(earnedBlueStar) << 4) }, 'story-attempt-stars', singleStar, blueFourthStar);
     details.append(stars, storyStarHelpButton(this.activeChallenge, this.hasLives, singleStar,
-      stage.secondStarText?.[language], revealedFourthStar(mode, this.levelIndex, stage)));
+      stage.secondStarText?.[language], revealedFourthStar(mode, this.levelIndex, stage),
+      tier === undefined ? undefined : puzzleAwardRules));
     const recording = this.finishRecording('won');
     const endingTitle = ending === undefined ? undefined : stage.victory?.endings[ending]?.title[language];
     const cleanup = showStoryResult(
@@ -1352,7 +1426,7 @@ export class FallingScene extends Scene {
         if (finished) this.game.events.emit('return-to-story-map', mode);
         else this.scene.restart({ levelIndex: next });
       },
-      { details, extraActions: recording, secondary: { label: t('Replay'), action: () => this.replayRound() } }
+      { details, extraActions: recording, secondary: { label: t('Replay'), action: () => this.restartRound() } }
     );
     this.events.once('shutdown', cleanup);
   }
@@ -1395,7 +1469,20 @@ export class FallingScene extends Scene {
     this.processPending();
   }
 
-  private replayRound(): void {
+  restartRound(): void {
+    const seeds = this.storyStage?.clearBoardSeeds;
+    if (seeds && this.puzzleSeed !== undefined) {
+      const puzzle = prepareStoryPuzzle(this.level, seeds, this.puzzleSeed);
+      const levelIndex = this.levelIndex;
+      this.isProcessing = true;
+      this.events.once('shutdown', puzzle.cancel);
+      puzzle.select(puzzleTier(this.puzzleSeed));
+      puzzle.start(puzzleSeed => {
+        this.events.off('shutdown', puzzle.cancel);
+        this.scene.restart({ levelIndex, skipBriefing: true, puzzleSeed });
+      });
+      return;
+    }
     this.scene.restart({ levelIndex: this.levelIndex, skipBriefing: true, groupCount: this.level.clearBoardGroups });
   }
 
@@ -1413,7 +1500,7 @@ export class FallingScene extends Scene {
       return;
     }
     const cleanup = this.storyStage
-      ? showStoryResult(title ?? this.storyStage?.defeatText?.[getPreferences().language] ?? t('Board full'), t('Replay'), () => this.replayRound(), {
+      ? showStoryResult(title ?? this.storyStage?.defeatText?.[getPreferences().language] ?? t('Board full'), t('Replay'), () => this.restartRound(), {
         extraActions: this.finishRecording('lost'), secondary: { label: t('View board') }
       })
       : showFallingLeaderboard(this.state.score, this.state.rowsAdded, () => this.scene.restart(), this.registry.get('gameMode') === 'zen',

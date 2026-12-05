@@ -40,11 +40,18 @@ export type StoryBriefing = {
   ru: string;
   demo?: string;
 };
-type StoryVictory = {
+export type StoryVictory = {
   prompt: StoryText;
   endings: { title: StoryText; choice?: StoryText }[];
   fourthStar: StoryText;
+  blueFourthStarEnding?: number;
 };
+
+export function victoryEndingStars(victory: StoryVictory, endings: readonly number[]) {
+  const upgrade = victory.blueFourthStarEnding;
+  const fourth = victory.endings.every((_, index) => index === upgrade || endings.includes(index));
+  return { fourth, blue: fourth && upgrade !== undefined && endings.includes(upgrade) };
+}
 export type StoryConfig = {
   messages: Record<'en' | 'ru', StoryMessages>;
   thirdStar?: string;
@@ -61,6 +68,7 @@ export type StoryConfig = {
     removalDurationMs: number;
     refillAfterRemoval?: boolean;
     clearBoardGroups?: number;
+    clearBoardSeeds?: number[][];
     targetTiles?: number;
     targetItems?: number;
     delivery?: FallingLevel['delivery'];
@@ -123,7 +131,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
       return typeof message !== 'string' || !message.trim();
     })) throw new RangeError(`Missing Story text for ${language}`);
   }
-  const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, clearBoardGroups,
+  const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, clearBoardGroups, clearBoardSeeds,
     delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar,
     rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText, tileImages,
     singleStar, secondStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory }) => {
@@ -143,6 +151,11 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
           !tileImages.every(image => typeof image === 'string' && /^data:image\/webp;base64,[a-z0-9+/]+=*$/i.test(image))))) {
       throw new RangeError('Invalid Story icons');
     }
+    if (clearBoardSeeds !== undefined && (!clearBoard || !Array.isArray(clearBoardSeeds) || clearBoardSeeds.length !== 4 ||
+        !clearBoardSeeds.every((seeds, tier) => Array.isArray(seeds) && seeds.length === 20 && new Set(seeds).size === 20 &&
+          seeds.every(seed => Number.isInteger(seed) && seed >= 0 && seed <= 0xffff_ffff && (seed & 3) === tier)))) {
+      throw new RangeError('Invalid Story puzzle seeds');
+    }
     const createRule = rule && rules && Object.prototype.hasOwnProperty.call(rules, rule) ? rules[rule] : undefined;
     if ((rule !== undefined && (typeof createRule !== 'function' || goal || delivery || buffs)) ||
         (!createRule && (extraIcons || tool || footerIcon || ruleStar || ruleFourthStar || defeatText || ruleLives || secondaryProgressLabel || noLivesGoalText || victory)) ||
@@ -156,7 +169,9 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
       throw new RangeError('Invalid Story rule configuration');
     }
     if (victory && (!victory.prompt || !victory.fourthStar || !Array.isArray(victory.endings) ||
-        !victory.endings.length || victory.endings.some(ending => !ending?.title))) {
+        !victory.endings.length || victory.endings.some(ending => !ending?.title) ||
+        (victory.blueFourthStarEnding !== undefined && (!Number.isInteger(victory.blueFourthStarEnding) ||
+          victory.blueFourthStarEnding < 0 || victory.blueFourthStarEnding >= victory.endings.length || victory.endings.length < 2)))) {
       throw new RangeError('Invalid Story victory configuration');
     }
     for (const text of [goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, ruleStar, defeatText, secondStarText,
@@ -191,7 +206,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
     const challenge: StoryChallenge | undefined = ruleStar
       ? { hint: ruleStar, qualifies: (_grid, progress) => progress === 0 }
       : challengeById(stageChallenge ?? thirdStar);
-    return { level, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, deliveryIcon,
+    return { level, clearBoardSeeds, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, deliveryIcon,
       createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar,
       singleStar, secondStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory };
   });

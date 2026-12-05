@@ -3,6 +3,8 @@ import { getStoryConfig, type loadStory, type StoryMode } from '../game/levels/s
 import type { Textures } from 'phaser';
 import { getPreferences, getStoryCheckpoint, t } from './preferences';
 import { showStoryResult } from './storyResult';
+import { normalPuzzleTier, puzzleTiers } from '../game/logic/puzzleGeneration';
+import { prepareStoryPuzzle, puzzleAwardRules, puzzleDifficultyName } from './storyPuzzle';
 import { revealedFourthStar, storyChallengeHint } from './storyStarHelp';
 
 const demoTiles = new Map([
@@ -95,6 +97,10 @@ function storyLevelDetails(
     if (demo) description.append(demo);
   }
   const conditions = addSection(t('Victory conditions'), storyVictoryCondition(stage, withoutLives));
+  if (stage.clearBoardSeeds) {
+    addSection(t('How to earn stars')).append(puzzleAwardRules());
+    return details;
+  }
   const noHearts = withoutLives || stage.level.clearBoardGroups !== undefined || (stage.createRule ? !stage.ruleLives : stage.level.refillAfterRemoval);
   const stars = document.createElement('p');
   stars.textContent = stage.secondStarText?.[language] ?? (stage.singleStar ? t('Win the level.') : t(noHearts
@@ -118,16 +124,37 @@ function storyLevelDetails(
 
 export function showStoryIntro(
   mode: StoryMode, levelIndex: number, stage: ReturnType<typeof loadStory>['stages'][number],
-  textures: Textures.TextureManager, start: () => void,
+  textures: Textures.TextureManager, start: (puzzleSeed?: number) => void,
   { mapScreen, returnToMap }: { mapScreen?: HTMLElement; returnToMap?: () => void }
 ): () => void {
   const withoutLives = getStoryConfig(mode)?.withoutLives === true || getPreferences().storyWithoutLives;
   const details = storyLevelDetails(mode, levelIndex, stage, textures, withoutLives);
-  return showStoryResult(`${t('Level')} ${levelIndex + 1}`, t(mapScreen ? 'Start level' : 'Next'), start, {
-    details,
-    className: mapScreen ? undefined : 'story-briefing',
-    closeLabel: t('Choose level'),
-    onClose: returnToMap,
-    parent: mapScreen
-  });
+  const puzzle = stage.clearBoardSeeds && prepareStoryPuzzle(stage.level, stage.clearBoardSeeds);
+  if (puzzle) {
+    const label = document.createElement('label');
+    label.className = 'preference-option puzzle-difficulty';
+    label.textContent = t('Difficulty');
+    const select = document.createElement('select');
+    for (const tier of puzzleTiers) select.add(new Option(puzzleDifficultyName(tier), String(tier)));
+    select.value = String(normalPuzzleTier);
+    select.addEventListener('change', () => puzzle.select(puzzleTiers[select.selectedIndex]));
+    label.append(select);
+    details.firstElementChild?.after(label);
+    puzzle.select(normalPuzzleTier);
+  }
+  const close = showStoryResult(`${t('Level')} ${levelIndex + 1}`, t(mapScreen || puzzle ? 'Start level' : 'Next'),
+    () => puzzle ? puzzle.start(start) : start(), {
+      details,
+      className: mapScreen ? undefined : 'story-briefing',
+      closeLabel: t('Choose level'),
+      onClose: () => {
+        puzzle?.cancel();
+        returnToMap?.();
+      },
+      parent: mapScreen
+    });
+  return () => {
+    puzzle?.cancel();
+    close();
+  };
 }

@@ -3,6 +3,61 @@ import { beginStoryLevel, openStoryMap } from './menu';
 
 const scene = "window.__GAME__.scene.getScene('FallingScene')";
 
+test('debug hint follows the planned groups and disables after a different clear', { tag: '@story' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    localStorage.setItem('coffee-preferences', JSON.stringify({ language: 'en', vibration: false }));
+  });
+  await page.goto('/?debug=1');
+  await openStoryMap(page, /^Test campaign/);
+  await page.getByRole('button', { name: 'Level 1', exact: true }).click();
+  await beginStoryLevel(page, 1);
+  await page.evaluate(`(async () => {
+    const { stories } = await import('/src/game/levels/story.ts');
+    const level = stories['story-large'].levels[0];
+    Object.assign(level, {
+      targetTiles: undefined,
+      board: { rows: 4, cols: 4, filledBottomRows: 4 },
+      tileTypes: 3,
+      clearBoardGroups: 4,
+      clearBoardSeeds: Array.from({ length: 4 }, (_, tier) => Array.from({ length: 20 }, (_, i) => i * 4 + tier))
+    });
+    ${scene}.scene.restart({ levelIndex: 0, skipBriefing: true, puzzleSeed: 52 });
+  })()`);
+  const hint = page.getByRole('button', { name: 'Show next move' });
+  await expect(hint).toBeEnabled();
+  await expect(hint).toHaveAttribute('aria-pressed', 'false');
+  await hint.click();
+  await expect(hint).toHaveAttribute('aria-pressed', 'true');
+  const outline = () => page.evaluate(`${scene}.puzzleHint.outline.commandBuffer.length`);
+  expect(await outline()).toBeGreaterThan(0);
+
+  const clickGroup = async (planned: boolean) => {
+    const { x, y } = await page.evaluate(`(async () => {
+      const { findGroup } = await import('/src/game/logic/falling.ts');
+      const scene = ${scene};
+      const next = scene.puzzleHint.path[0];
+      const group = findGroup(scene.state.grid, next);
+      const { row, col } = ${planned}
+        ? group.find(cell => cell.row !== next.row || cell.col !== next.col)
+        : scene.board.flat().find(cell => cell && findGroup(scene.state.grid, cell).length >= 2 &&
+          !group.some(({ row, col }) => cell.row === row && cell.col === col));
+      const { x, y, scaleX } = scene.boardContainer;
+      return { x: x + (col * 64 + 32) * scaleX, y: y + (row * 64 + 32) * scaleX };
+    })()`);
+    await page.mouse.click(x, y);
+  };
+  const pathLength = () => page.evaluate(`${scene}.puzzleHint.path.length`);
+  const initial = await pathLength();
+  await clickGroup(true);
+  await expect.poll(pathLength).toBe(initial - 1);
+  await expect.poll(outline).toBeGreaterThan(0);
+  await clickGroup(false);
+  await expect(hint).toBeDisabled();
+  await expect(hint).toHaveAttribute('aria-pressed', 'false');
+  expect(await outline()).toBe(0);
+});
+
 test('the header regenerates a clear-board level from a numeric group count', { tag: '@story' }, async ({ page, hasTouch }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
@@ -71,3 +126,76 @@ test('the header regenerates a clear-board level from a numeric group count', { 
     .toEqual([0, [], 'Tiles left: 0']);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('coffee-preferences')!).shadySoulsCheckpoint)).toBeUndefined();
 });
+
+test('difficulty replaces the search and a delayed start shows a skeleton before using the matching reserve', { tag: '@story' },
+  async ({ page }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => {
+      localStorage.setItem('coffee-preferences', JSON.stringify({ language: 'en', vibration: false }));
+      const jobs: { tier: number; previous?: number; stopped?: boolean; deliver?: (seed: number) => void }[] = [];
+      Object.assign(window, { puzzleJobs: jobs });
+      window.Worker = class {
+        onmessage?: (event: { data: number }) => void;
+        job?: typeof jobs[number];
+        postMessage({ tier, previous }: { tier: number; previous?: number }) {
+          const job = { tier, previous, deliver: (data: number) => this.onmessage?.({ data }) };
+          this.job = job;
+          jobs.push(job);
+        }
+        terminate() { if (this.job) this.job.stopped = true; }
+      } as unknown as typeof Worker;
+    });
+    await page.goto('/');
+    await page.evaluate(`(async () => {
+      const { stories } = await import('/src/game/levels/story.ts');
+      stories['story-large'].levels[0] = {
+        ...stories['story-large'].levels[0],
+        targetTiles: undefined,
+        board: { rows: 4, cols: 4, filledBottomRows: 4 },
+        tileTypes: 3,
+        clearBoardGroups: 4,
+        clearBoardSeeds: Array.from({ length: 4 }, (_, tier) => Array.from({ length: 20 }, (_, i) => i * 4 + tier))
+      };
+    })()`);
+    await openStoryMap(page, /^Test campaign/);
+    await page.getByRole('button', { name: 'Level 1', exact: true }).click();
+    const difficulty = page.getByRole('combobox', { name: 'Difficulty' });
+    await expect(difficulty).toHaveValue('1');
+    await expect(difficulty.locator('option')).toHaveText(['Easy', 'Normal', 'Hard', 'Very hard']);
+    await difficulty.selectOption('3');
+    expect(await page.evaluate('window.puzzleJobs.map(job => [job.tier, !!job.stopped])')).toEqual([[1, true], [3, false]]);
+    await page.evaluate('window.puzzleJobs[0].deliver(45)');
+
+    const skeleton = page.getByRole('dialog', { name: 'Preparing the board…' });
+    await page.getByRole('button', { name: 'Start level' }).click();
+    await expect(skeleton).toBeVisible();
+    await expect(skeleton.locator('.puzzle-loading-board span')).toHaveCount(16);
+    await expect(skeleton.locator('.puzzle-loading-board')).toBeVisible();
+    await expect(skeleton).toBeHidden();
+    await expect.poll(() => page.evaluate(`${scene}.puzzleSeed`)).toBeGreaterThanOrEqual(0);
+    const first = await page.evaluate(`${scene}.puzzleSeed`) as number;
+    expect(first % 4).toBe(3);
+    expect(first).toBeLessThan(80);
+    expect(await page.evaluate('window.puzzleJobs[1].stopped')).toBe(true);
+
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Restart level' }).click();
+    await expect.poll(() => page.evaluate('window.puzzleJobs.at(-1).previous')).toBe(first);
+    expect(await page.evaluate('window.puzzleJobs.at(-1).tier')).toBe(3);
+    await expect.poll(() => page.evaluate(`${scene}.puzzleSeed`)).not.toBe(first);
+    const replayed = await page.evaluate(`${scene}.puzzleSeed`) as number;
+    expect(replayed % 4).toBe(3);
+    expect(replayed).toBeLessThan(80);
+
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'Choose level' }).click();
+    await page.getByRole('button', { name: 'Level 1', exact: true }).click();
+    await page.evaluate('window.puzzleJobs.at(-1).deliver(125)');
+    await beginStoryLevel(page, 1);
+    await expect(skeleton).toBeHidden();
+    expect(await page.evaluate(`${scene}.puzzleSeed`)).toBe(125);
+    await testInfo.attach('selected tiers and delivered seeds', {
+      contentType: 'application/json',
+      body: JSON.stringify({ fallback: first, retry: replayed, prepared: 125 })
+    });
+  });

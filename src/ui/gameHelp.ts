@@ -3,6 +3,7 @@ import { isStoryMode } from '../game/levels/story';
 import { rowsPerLife } from '../game/render/storyLives';
 import { installMenuKeyboard } from './keyboard';
 import { getPreferences, getStoryCheckpoint, t } from './preferences';
+import { puzzleAwardRules } from './storyPuzzle';
 import { storyVictoryCondition } from './storyIntro';
 import { revealedFourthStar, storyStarRules } from './storyStarHelp';
 
@@ -21,7 +22,7 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
     const stars = document.createElement('section');
     const starsHeading = document.createElement('h2');
     starsHeading.textContent = t('How to earn stars');
-    stars.append(starsHeading, storyStarRules(rules.stage.thirdStar, rules.hasLives, rules.levelIndex < getStoryCheckpoint(mode),
+    stars.append(starsHeading, rules.stage.clearBoardSeeds ? puzzleAwardRules() : storyStarRules(rules.stage.thirdStar, rules.hasLives, rules.levelIndex < getStoryCheckpoint(mode),
       rules.stage.singleStar, rules.stage.secondStarText?.[getPreferences().language],
       revealedFourthStar(mode, rules.levelIndex, rules.stage)));
 

@@ -1,6 +1,8 @@
 import { awardSpeed, speedMarks, t, type Awards } from './preferences';
 
-export function storyStars(awards: Awards, className: 'level-stars' | 'story-attempt-stars', singleStar = false): HTMLElement {
+export function storyStars(
+  awards: Awards, className: 'level-stars' | 'story-attempt-stars', singleStar = false, blueFourth = false
+): HTMLElement {
   const stars = document.createElement('span');
   stars.className = className;
   const blue = ((awards.normal ?? 0) | (awards.thoughtful ?? 0) | (awards.meditative ?? 0)) & 16;
@@ -9,7 +11,9 @@ export function storyStars(awards: Awards, className: 'level-stars' | 'story-att
   const marks: string[] = [];
   for (const [star, speed] of speeds.entries()) {
     const icon = document.createElement('span');
-    icon.className = star === 2 && speed && blue ? 'story-star blue-third-star' : 'story-star';
+    icon.className = 'story-star';
+    if (speed && star === 2 && blue) icon.classList.add('blue-third-star');
+    if (speed && star === 3 && blueFourth) icon.classList.add('blue-fourth-star');
     icon.textContent = speed ? '★' : '☆';
     const mark = speed && speedMarks[speed];
     if (mark) {
@@ -24,6 +28,6 @@ export function storyStars(awards: Awards, className: 'level-stars' | 'story-att
   stars.setAttribute('role', 'img');
   const label = className === 'level-stars' ? t('Stars') : `${t('Stars')}:`;
   stars.setAttribute('aria-label', [`${label} ${speeds.filter(Boolean).length}/${speeds.length}`, ...marks,
-    ...(blue ? [t('Blue third star')] : [])].join(' · '));
+    ...(blue ? [t('Blue third star')] : []), ...(blueFourth && speeds[3] ? [t('Blue fourth star')] : [])].join(' · '));
   return stars;
 }

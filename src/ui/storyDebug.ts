@@ -1,8 +1,24 @@
 import { clearBoardGroupCount } from '../game/logic/clearBoard';
+import { keyActivates } from './keyboard';
 import { t } from './preferences';
 
 export function storyDebugEnabled(): boolean {
-  return new URLSearchParams(location.search).get('debug') === '1';
+  return import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&
+    new URLSearchParams(location.search).get('debug') === '1';
+}
+
+export function puzzleHintButton(): HTMLButtonElement {
+  const controls = document.createElement('div');
+  controls.className = 'story-debug-controls story-debug-hint';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = '?';
+  button.addEventListener('keydown', event => {
+    if (keyActivates(event)) event.stopPropagation();
+  });
+  controls.append(button);
+  document.getElementById('game-container')!.append(controls);
+  return button;
 }
 
 export function clearBoardDebugForm(

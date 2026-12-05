@@ -49,7 +49,7 @@ export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: 
   return rules;
 }
 
-export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLives: boolean, singleStar = false, secondStarText?: string, fourthStarText?: string): HTMLButtonElement {
+export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLives: boolean, singleStar = false, secondStarText?: string, fourthStarText?: string, customRules?: () => HTMLElement): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'story-star-help';
@@ -65,7 +65,7 @@ export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLi
         <button class="settings-close" aria-label="${t('Close')}">×</button>
         <h1 id="story-star-help-title">${t('How to earn stars')}</h1>
       </form>`;
-    dialog.append(storyStarRules(challenge, hasLives, true, singleStar, secondStarText, fourthStarText));
+    dialog.append(customRules?.() ?? storyStarRules(challenge, hasLives, true, singleStar, secondStarText, fourthStarText));
     installMenuKeyboard(dialog);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     button.closest('dialog')!.append(dialog);

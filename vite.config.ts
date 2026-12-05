@@ -37,7 +37,7 @@ function encryptBonusStory(source: string, code: string): Buffer {
 
 const levelsDir = path.resolve(process.env.COFFEE_LEVELS_DIR || '../coffee-levels/publish');
 const storyFiles = ['story.json', 'shady-souls.json', 'story-challenges.mjs'];
-const levelFiles = ['match3.json', 'falling.json', ...storyFiles];
+const levelFiles = ['match3.json', 'falling.json', 'clear-board-puzzles.mjs', ...storyFiles];
 
 export default defineConfig(({ mode }) => {
   const files = Object.fromEntries(levelFiles.map(file => [file,

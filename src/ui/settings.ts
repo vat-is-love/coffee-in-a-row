@@ -2,7 +2,7 @@ import { installMenuKeyboard, keyActivates, keyDirection } from './keyboard';
 import { backupControls, installBackupControls, refreshBackupStatus } from './backup';
 import { version as appVersion } from '../../package.json';
 import { checkApkUpdate, isAndroidApp, supportsApkUpdates, updateGame } from '../pwa';
-import { getStoryConfig, isStoryMode, loadStory, registerBonusStory, storyTitle, type StoryMode } from '../game/levels/story';
+import { getStoryConfig, isStoryMode, loadStory, registerBonusStory, storyTitle, victoryEndingStars, type StoryMode } from '../game/levels/story';
 import { loadBonusStory } from '../game/levels/bonusStory';
 import { t, getCampaignPromoCode, getPreferences, getStoryAwards, getStoryCheckpoint, isGameSpeed, speedMarks, resetStoryProgress, saveCampaignPromoCode, savePreferences, tileStyles, type Language, type Mode } from './preferences';
 import type { FallingScene } from '../game/scenes/FallingScene';
@@ -49,7 +49,7 @@ export function installSettings(game: Game): void {
   window.addEventListener('pointerdown', usePointer, true);
   window.addEventListener('keydown', useKeyboard, true);
 
-  function showGame(mode: Mode, levelIndex: number, replay?: GameReplay): void {
+  function showGame(mode: Mode, levelIndex: number, replay?: GameReplay, puzzleSeed?: number): void {
     screen.inert = screen.hidden = true;
     host.inert = false;
     host.focus({ preventScroll: true });
@@ -57,13 +57,13 @@ export function installSettings(game: Game): void {
     game.scene.stop('GameScene');
     game.scene.stop('FallingScene');
     game.scene.start(mode === 'classic' ? 'GameScene' : 'FallingScene', {
-      levelIndex, skipBriefing: true, playback: replay ? { replay } : undefined
+      levelIndex, skipBriefing: true, playback: replay ? { replay } : undefined, puzzleSeed
     });
   }
 
-  function startMode(mode: Mode, levelIndex = 0): void {
+  function startMode(mode: Mode, levelIndex = 0, puzzleSeed?: number): void {
     savePreferences({ ...getPreferences(), mode });
-    showGame(mode, levelIndex);
+    showGame(mode, levelIndex, undefined, puzzleSeed);
   }
 
   function showScreen(title: string, back?: () => void): void {
@@ -273,7 +273,10 @@ export function installSettings(game: Game): void {
       const label = `${t('Level')} ${index + 1}`;
       const button = addButton(state ? `${label} · ${state}${canPreview ? '' : ' 🔒'}` : label,
         canPreview ? () => previewStoryLevel(mode, index) : undefined, map);
-      const stars = storyStars(getStoryAwards(mode, index), 'level-stars', config.levels[index].singleStar);
+      const { victory, singleStar } = config.levels[index];
+      const awards = getStoryAwards(mode, index);
+      const blueFourth = victory && victoryEndingStars(victory, awards.endings ?? []).blue;
+      const stars = storyStars(awards, 'level-stars', singleStar, blueFourth);
       button.setAttribute('aria-description', stars.getAttribute('aria-label')!);
       stars.setAttribute('aria-hidden', 'true');
       button.append(stars);
@@ -299,7 +302,7 @@ export function installSettings(game: Game): void {
       window.CoffeeRecovery?.fail('invalid-falling-level');
       return;
     }
-    showStoryIntro(mode, index, story.stages[index], game.textures, () => startMode(mode, index), { mapScreen: screen });
+    showStoryIntro(mode, index, story.stages[index], game.textures, puzzleSeed => startMode(mode, index, puzzleSeed), { mapScreen: screen });
   }
 
   function renderSettings(inGame: boolean): void {
@@ -464,6 +467,10 @@ export function installSettings(game: Game): void {
       const scene = game.scene.getScene(suspended);
       suspended = undefined;
       gameMenu.close();
+      if (scene.sys.settings.key === 'FallingScene') {
+        (scene as FallingScene).restartRound();
+        return;
+      }
       const { levelIndex } = scene.sys.settings.data as { levelIndex?: number };
       scene.scene.restart({ levelIndex, skipBriefing: true });
     }, actions, '');

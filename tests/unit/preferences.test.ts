@@ -105,3 +105,20 @@ test('story stars keep their speed and blue-third marks through a restart and re
   prefs.resetStoryProgress('story-large');
   expect(prefs.getStoryAwards('story-large', 0)).toEqual({ normal: 0 });
 });
+
+test('three stars can remain gold until a blue-third award and later wins keep the upgrade', async () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value)
+  });
+  vi.stubGlobal('document', { documentElement: { lang: '' } });
+  let prefs = await import('../../src/ui/preferences');
+  prefs.saveStoryCheckpoint('story-large', 1, { second: true, third: true, blue: false });
+  expect(prefs.getStoryAwards('story-large', 0).normal).toBe(7);
+  prefs.saveStoryCheckpoint('story-large', 1, { second: true, third: true, blue: true });
+  prefs.saveStoryCheckpoint('story-large', 1, { second: false, third: false, blue: false });
+  vi.resetModules();
+  prefs = await import('../../src/ui/preferences');
+  expect(prefs.getStoryAwards('story-large', 0).normal).toBe(23);
+});

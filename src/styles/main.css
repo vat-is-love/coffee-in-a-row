@@ -107,7 +107,11 @@ body {
   font: inherit;
 }
 .story-debug-controls input { width: 44px; }
-.story-debug-controls button { cursor: pointer; }
+.story-debug-hint { left: auto; right: max(24px, calc((100% - 596px) / 2)); }
+.story-debug-hint button { min-width: 25px; }
+.story-debug-controls button:not(:disabled) { cursor: pointer; }
+.story-debug-controls button[aria-pressed='true'] { background: #73caff; color: #1a1a2e; }
+.story-debug-controls button:disabled { opacity: 0.45; }
 
 /* Phaser Canvas */
 canvas {
@@ -332,7 +336,7 @@ canvas {
   -webkit-text-stroke: 0.16em black;
   paint-order: stroke fill;
 }
-.blue-third-star, .settings-dialog .blue-third-star { color: #73caff; }
+.blue-third-star, .settings-dialog .blue-third-star, .blue-fourth-star { color: #73caff; }
 .settings-dialog .settings-close {
   position: sticky;
   top: 0;
@@ -401,3 +405,44 @@ canvas {
 .replay-actions button svg { vertical-align: middle; }
 .replay-actions p { flex-basis: 100%; margin: 0; }
 .replay-actions input { width: 100%; }
+
+.puzzle-difficulty { margin-block: 12px; }
+.puzzle-loading {
+  width: min(86vw, 70vh, 480px);
+  max-width: none;
+  margin: auto;
+  padding: 12px;
+  border: 1px solid #d0a59155;
+  border-radius: 14px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  text-align: center;
+}
+.puzzle-loading::backdrop { background: #141421f5; }
+.puzzle-loading p { padding-top: 8px; }
+.puzzle-loading-board {
+  display: grid;
+  grid-template-columns: repeat(var(--puzzle-columns), minmax(0, 1fr));
+  gap: 3px;
+  overflow: hidden;
+  position: relative;
+}
+.puzzle-loading-board span {
+  aspect-ratio: 1;
+  border-radius: 23%;
+  background: #3d3853;
+}
+.puzzle-loading-board::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 16%, #e2b99c49 48%, transparent 80%);
+  animation: puzzle-shimmer 760ms linear infinite;
+}
+@keyframes puzzle-shimmer {
+  from { transform: translateX(-55%); }
+  to { transform: translateX(70%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .puzzle-loading-board::after { animation: none; opacity: 0; }
+}
