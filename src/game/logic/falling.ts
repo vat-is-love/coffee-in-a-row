@@ -34,6 +34,7 @@ export type FallingLevel = {
   objective: { type: string; targetRows: number | null };
   lossCondition: { type: string };
   refillAfterRemoval?: boolean;
+  staticBoard?: true;
   clearBoardGroups?: number;
   clearBoardLastGroup?: { color: number; count: number; spacing: number; seeds: number[] };
   delivery?: ItemSchedule | ClearSchedule;
@@ -41,6 +42,10 @@ export type FallingLevel = {
   recruitOnClear?: boolean;
   buffs?: { types: BuffType[]; first?: BuffType; schedule: BuffSchedule };
 };
+
+export function isStaticBoard(level: FallingLevel): boolean {
+  return level.staticBoard === true || level.clearBoardGroups !== undefined;
+}
 
 export const fallingLevel: FallingLevel = level;
 export const STORY_ITEM = 6;
@@ -151,7 +156,7 @@ export function createFalling(seed?: number, description: FallingLevel = falling
     throw new RangeError('Invalid Falling Rows starting layout');
   }
   if (description.refillAfterRemoval) ensureGroup(grid);
-  const nextRow = description.refillAfterRemoval || clearBoardGroups !== undefined ? [] : generateRow(rng, description, 1);
+  const nextRow = description.refillAfterRemoval || isStaticBoard(description) ? [] : generateRow(rng, description, 1);
   return {
     grid, nextRow, seed: rng.getSeed(), score: 0, rowsAdded: 0, delivered: 0,
     buffsSpawned: 0, nextBuffRow: buffs?.schedule.firstRow
@@ -348,7 +353,7 @@ export function addFallingRow(state: FallingState, description: FallingLevel = f
   state: FallingState; added: Position[]; overflow: boolean; motions: TileMotion[]; deliveries: TileMotion[];
   buff?: Position & { tile: number };
 } {
-  if (description.clearBoardGroups !== undefined) return { state, added: [], overflow: false, motions: [], deliveries: [] };
+  if (isStaticBoard(description)) return { state, added: [], overflow: false, motions: [], deliveries: [] };
   if (!partial && state.grid[0].some(color => color >= 0)) return { state, added: [], overflow: true, motions: [], deliveries: [] };
   const { board, buffs } = description;
   const grid = state.grid.map(row => [...row]);

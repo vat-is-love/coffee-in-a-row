@@ -117,6 +117,7 @@ function storyLevelDetails(
   if (!stage.singleStar && (completed || thirdStar || stage.createRule)) {
     addSection(t('Third star')).append(storyChallengeHint(thirdStar, completed));
   }
+  if (stage.blueStarText) addSection(t('Blue third star'), stage.blueStarText[language]);
   const fourthStar = revealedFourthStar(mode, levelIndex, stage);
   if (fourthStar) addSection(t('Fourth star'), fourthStar);
   return details;

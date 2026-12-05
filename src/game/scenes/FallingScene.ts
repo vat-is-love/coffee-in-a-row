@@ -5,7 +5,7 @@ import { createHud, openGameMenu } from '../render/hud';
 import { createStoryLives, renderStoryLives, rowsPerLife, storyLives } from '../render/storyLives';
 import { awardSpeed, gameSpeeds, getPreferences, getStoryAwards, saveStoryCheckpoint, saveStoryMilestones, t, vibrate } from '../../ui/preferences';
 import { Scene, GameObjects, Input, type Textures } from 'phaser';
-import { fallingLevel, createFalling, clearAt, ensureGroup, findGroup, findRemoval, addFallingRow, recoverOverflow, rowInterval, ROW_CLEAR_ITEM, COLUMN_CLEAR_ITEM, BOMB_ITEM, STORY_ITEM, RECRUIT_TILE, BUFF_TILES, turnDuration, type FallingLevel, type FallingState } from '../logic/falling';
+import { fallingLevel, isStaticBoard, createFalling, clearAt, ensureGroup, findGroup, findRemoval, addFallingRow, recoverOverflow, rowInterval, ROW_CLEAR_ITEM, COLUMN_CLEAR_ITEM, BOMB_ITEM, STORY_ITEM, RECRUIT_TILE, BUFF_TILES, turnDuration, type FallingLevel, type FallingState } from '../logic/falling';
 import { getStoryConfig, isStoryMode, loadStory, storyTitle, victoryEndingStars, type StoryChallenge, type StoryChallengeEvent, type StoryMode } from '../levels/story';
 import type { Position } from '../logic/types';
 import { showFallingLeaderboard } from '../../ui/fallingLeaderboard';
@@ -194,7 +194,7 @@ export class FallingScene extends Scene {
       window.CoffeeRecovery?.fail('invalid-falling-level');
       return;
     }
-    this.remaining = this.level.refillAfterRemoval || this.level.clearBoardGroups !== undefined
+    this.remaining = this.level.refillAfterRemoval || isStaticBoard(this.level)
       ? Infinity : rowInterval(0, this.level) + this.previewHold;
     this.previewRow = [...this.state.nextRow];
     this.preview = [];
@@ -207,7 +207,7 @@ export class FallingScene extends Scene {
     this.buffUsed = false;
     this.challengeProgress = this.secretProgress = 0;
     this.hasLives = this.rule ? !!this.storyStage?.ruleLives && !this.withoutLives :
-      !this.level.refillAfterRemoval && this.level.clearBoardGroups === undefined && (mode === 'zen' || (!!this.storyStage && !this.withoutLives));
+      !this.level.refillAfterRemoval && !isStaticBoard(this.level) && (mode === 'zen' || (!!this.storyStage && !this.withoutLives));
     this.lifeCharge = this.displayedLifeCharge = this.hasLives ? maxLifeCharge : 0;
     this.lifeLost = false;
     this.activeChallenge = isStoryMode(mode)
@@ -404,7 +404,7 @@ export class FallingScene extends Scene {
       const turns = this.playback.replay.turns;
       this.playbackDrop = this.playbackIndex;
       while (this.playbackDrop < turns.length && turns[this.playbackDrop][1] !== -1) this.playbackDrop++;
-      if (this.level.refillAfterRemoval || this.level.clearBoardGroups !== undefined) {
+      if (this.level.refillAfterRemoval || isStaticBoard(this.level)) {
         this.endReplayPlayback();
         return;
       }
@@ -500,7 +500,8 @@ export class FallingScene extends Scene {
     overlay.clear();
     if (!this.markedTiles.length) return;
     this.boardContainer.bringToTop(overlay);
-    overlay.fillStyle(0xffe267).lineStyle(2, 0x32253a);
+    const lastMark = this.rule?.markedTiles?.length === 1;
+    overlay.fillStyle(lastMark ? 0xff5454 : 0xffe267).lineStyle(2, 0x32253a);
     for (const tile of this.markedTiles) {
       if (this.removingTiles.has(tile)) continue;
       const x = tile.sprite.x + 21;
@@ -680,7 +681,7 @@ export class FallingScene extends Scene {
   }
 
   private requestDrop(): void {
-    if (this.playback || this.gameOver || this.droppingRow || this.remaining <= 0 || this.level.clearBoardGroups !== undefined) return;
+    if (this.playback || this.gameOver || this.droppingRow || this.remaining <= 0 || isStaticBoard(this.level)) return;
     this.remaining = 0;
     this.updateHUD();
     // A request during removal is fulfilled once the board has settled.
@@ -779,8 +780,8 @@ export class FallingScene extends Scene {
         reward.setVisible(colors[index] === quota);
       });
     }
-    const clearBoard = stage && this.level.clearBoardGroups !== undefined;
-    const score = clearBoard ? `${t('Tiles left')}: ${stage.target - this.cleared}` : stage
+    const clearBoard = isStaticBoard(this.level);
+    const score = stage && clearBoard && !stage.progressLabel ? `${t('Tiles left')}: ${stage.target - this.cleared}` : stage
       ? stage.remainingProgress ? `${label}: ${this.storyProgress}` : `${label}: ${displayedProgress} / ${stage.target}${buffProgress}`
       : `${t('Score')}: ${this.state.score} · ${t('Rows')}: ${this.state.rowsAdded}`;
     this.scoreText.setText(this.colorCounters.length || this.groupMarkers.length ? '' : score);
@@ -1117,9 +1118,9 @@ export class FallingScene extends Scene {
     if (livesLost) this.chargeLives(cost);
     if (!outOfLives && !this.rule?.failed) {
       if (this.finishStoryStage()) return true;
-      if (this.level.clearBoardGroups === undefined || this.state.grid.some((cells, row) =>
+      if (!isStaticBoard(this.level) || this.state.grid.some((cells, row) =>
         cells.some((tile, col) => tile >= 0 && (tile === cells[col + 1] || tile === this.state.grid[row + 1]?.[col])))) return false;
-      this.loseRound(t('No groups left'));
+      if (!this.finishStoryStage(this.rule?.completeOnStalemate === true)) this.loseRound(t('No groups left'));
       return true;
     }
     for (const { row, col, tile } of this.rule?.failureReveals ?? []) {
@@ -1372,9 +1373,9 @@ export class FallingScene extends Scene {
     });
   }
 
-  private finishStoryStage(): boolean {
+  private finishStoryStage(goalReached = this.storyGoalReached): boolean {
     const mode: unknown = this.registry.get('gameMode');
-    if (this.gameOver || !this.story || !this.storyGoalReached || !isStoryMode(mode)) return false;
+    if (this.gameOver || !this.story || !goalReached || !isStoryMode(mode)) return false;
 
     this.gameOver = true;
     this.refreshCursor();
@@ -1444,7 +1445,7 @@ export class FallingScene extends Scene {
     const earnedSecondStar = tier === undefined ? !singleStar && (this.rule?.secondStar ?? !this.lifeLost) : tier >= 1;
     const earnedThirdStar = tier === undefined
       ? !singleStar && this.activeChallenge?.qualifies(this.state.grid, this.challengeProgress) === true : tier >= 2;
-    const earnedBlueStar = tier === undefined ? earnedThirdStar && earnedSecondStar : tier === 3;
+    const earnedBlueStar = tier === undefined ? !singleStar && (this.rule?.blueStar ?? (earnedThirdStar && earnedSecondStar)) : tier === 3;
     const awards = getStoryAwards(mode, this.levelIndex);
     const endings = awards.endings ?? [];
     const victory = stage.victory;
@@ -1489,8 +1490,8 @@ export class FallingScene extends Scene {
     details.className = 'story-result-rating';
     const stars = storyStars({ [this.speed]: 1 | (Number(earnedSecondStar) << 1) | (Number(earnedThirdStar) << 2) |
       (Number(earnedFourthStar) << 3) | (Number(earnedBlueStar) << 4) }, 'story-attempt-stars', singleStar, blueFourthStar);
-    details.append(stars, storyStarHelpButton(this.activeChallenge, this.hasLives, singleStar,
-      stage.secondStarText?.[language], revealedFourthStar(mode, this.levelIndex, stage),
+    details.append(stars, storyStarHelpButton(this.activeChallenge, this.hasLives, stage,
+      revealedFourthStar(mode, this.levelIndex, stage),
       tier === undefined ? undefined : puzzleAwardRules));
     const recording = this.finishRecording('won');
     if (this.level.clearBoardLastGroup && this.puzzleSeed !== undefined) {
@@ -1590,7 +1591,7 @@ export class FallingScene extends Scene {
   }
 
   private async dropRow(): Promise<void> {
-    if (this.isProcessing || this.gameOver || this.level.clearBoardGroups !== undefined) return;
+    if (this.isProcessing || this.gameOver || isStaticBoard(this.level)) return;
     this.isProcessing = true;
     this.droppingRow = true;
     this.recording?.turns.push([Math.round(this.elapsed), -1, 0, 0]);

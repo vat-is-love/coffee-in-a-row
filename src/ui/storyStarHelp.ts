@@ -2,6 +2,8 @@ import type { loadStory, StoryChallenge, StoryMode } from '../game/levels/story'
 import { installMenuKeyboard } from './keyboard';
 import { awardSpeed, getPreferences, getStoryAwards, t } from './preferences';
 
+type StarText = Pick<ReturnType<typeof loadStory>['stages'][number], 'singleStar' | 'firstStarText' | 'secondStarText' | 'blueStarText'>;
+
 export function revealedFourthStar(mode: StoryMode, index: number, stage: ReturnType<typeof loadStory>['stages'][number]): string | undefined {
   if (awardSpeed(getStoryAwards(mode, index), 3)) {
     return (stage.victory?.fourthStar ?? stage.fourthStar?.hint ?? stage.milestoneStar?.hint)?.[getPreferences().language];
@@ -22,7 +24,7 @@ export function storyChallengeHint(challenge: StoryChallenge | undefined, reveal
   return locked;
 }
 
-export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: boolean, revealed: boolean, singleStar = false, secondStarText?: string, fourthStarText?: string): HTMLElement {
+export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: boolean, revealed: boolean, stage: StarText, fourthStarText?: string): HTMLElement {
   const rules = document.createElement('dl');
   rules.className = 'story-star-rules';
   const addRule = (label: string, text?: string) => {
@@ -34,22 +36,25 @@ export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: 
     return description;
   };
 
-  addRule('First star', 'Win the level.');
-  if (singleStar) return rules;
+  const { language } = getPreferences();
+  const first = addRule('First star', 'Win the level.');
+  if (stage.firstStarText) first.textContent = stage.firstStarText[language];
+  if (stage.singleStar) return rules;
   const second = addRule('Second star', hasLives ? 'Win without losing a life.' : 'In a level without lives, every win earns the second star.');
-  if (secondStarText) second.textContent = secondStarText;
+  if (stage.secondStarText) second.textContent = stage.secondStarText[language];
   const third = addRule('Third star', challenge ? 'Win and complete this challenge in the same attempt.' : undefined);
   third.append(storyChallengeHint(challenge, revealed));
-  const blue = addRule('Blue third star', !challenge ? 'Unavailable on this level.' : secondStarText
+  const blue = addRule('Blue third star', !challenge ? 'Unavailable on this level.' : stage.secondStarText
     ? 'Earn the second and third stars in the same attempt.' : hasLives
     ? 'Earn the third star without losing a life in that attempt.'
     : 'In a level without lives, the third star is always blue.');
+  if (stage.blueStarText) blue.textContent = stage.blueStarText[language];
   blue.previousElementSibling!.classList.add('blue-third-star');
   if (fourthStarText) addRule('Fourth star').textContent = fourthStarText;
   return rules;
 }
 
-export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLives: boolean, singleStar = false, secondStarText?: string, fourthStarText?: string, customRules?: () => HTMLElement): HTMLButtonElement {
+export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLives: boolean, stage: StarText, fourthStarText?: string, customRules?: () => HTMLElement): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'story-star-help';
@@ -65,7 +70,7 @@ export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLi
         <button class="settings-close" aria-label="${t('Close')}">×</button>
         <h1 id="story-star-help-title">${t('How to earn stars')}</h1>
       </form>`;
-    dialog.append(customRules?.() ?? storyStarRules(challenge, hasLives, true, singleStar, secondStarText, fourthStarText));
+    dialog.append(customRules?.() ?? storyStarRules(challenge, hasLives, true, stage, fourthStarText));
     installMenuKeyboard(dialog);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     button.closest('dialog')!.append(dialog);

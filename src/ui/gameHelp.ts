@@ -1,8 +1,9 @@
 import type { FallingScene } from '../game/scenes/FallingScene';
+import { isStaticBoard } from '../game/logic/falling';
 import { isStoryMode } from '../game/levels/story';
 import { rowsPerLife } from '../game/render/storyLives';
 import { installMenuKeyboard } from './keyboard';
-import { getPreferences, getStoryCheckpoint, t } from './preferences';
+import { getStoryCheckpoint, t } from './preferences';
 import { puzzleAwardRules } from './storyPuzzle';
 import { storyVictoryCondition } from './storyIntro';
 import { revealedFourthStar, storyStarRules } from './storyStarHelp';
@@ -23,7 +24,7 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
     const starsHeading = document.createElement('h2');
     starsHeading.textContent = t('How to earn stars');
     stars.append(starsHeading, rules.stage.clearBoardSeeds ? puzzleAwardRules() : storyStarRules(rules.stage.thirdStar, rules.hasLives, rules.levelIndex < getStoryCheckpoint(mode),
-      rules.stage.singleStar, rules.stage.secondStarText?.[getPreferences().language],
+      rules.stage,
       revealedFourthStar(mode, rules.levelIndex, rules.stage)));
 
     const goal = document.createElement('section');
@@ -55,7 +56,7 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
       : rules.stage?.createRule ? 'Tap groups of 2+' :
         'Tap a group of two or more matching tiles that touch along an edge. After a clear, the remaining columns move toward the center.'));
     addRule(t('Use the arrow keys or WASD to move and Enter or Space to clear a group.'));
-    if (rules.level.clearBoardGroups !== undefined) {
+    if (isStaticBoard(rules.level)) {
       addRule(t('Tiles fall down after a clear. No new tiles enter the board.'));
     } else if (!refill) {
       addRule(t('New rows arrive from above when the timer runs out.'));

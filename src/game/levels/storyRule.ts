@@ -24,9 +24,11 @@ export type StoryRule = {
   };
   readonly secondaryProgress?: number;
   readonly complete?: boolean;
+  readonly completeOnStalemate?: boolean;
   readonly failed?: boolean;
   readonly imperfect?: boolean;
   readonly secondStar?: boolean;
+  readonly blueStar?: boolean;
   readonly fourthStar?: boolean;
   readonly milestones?: number;
   readonly failureReveals?: readonly (Position & { tile: number })[];

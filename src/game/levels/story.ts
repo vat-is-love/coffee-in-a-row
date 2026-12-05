@@ -68,6 +68,7 @@ export type StoryConfig = {
     rowIntervalMs: number;
     removalDurationMs: number;
     refillAfterRemoval?: boolean;
+    staticBoard?: true;
     clearBoardGroups?: number;
     clearBoardSeeds?: number[][];
     clearBoardLastGroup?: FallingLevel['clearBoardLastGroup'];
@@ -96,7 +97,9 @@ export type StoryConfig = {
     ruleLives?: boolean;
     defeatText?: StoryText;
     singleStar?: true;
+    firstStarText?: StoryText;
     secondStarText?: StoryText;
+    blueStarText?: StoryText;
     opponentCue?: StoryIcon;
     opponentText?: StoryText;
     stalemateText?: StoryText;
@@ -134,12 +137,15 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
       return typeof message !== 'string' || !message.trim();
     })) throw new RangeError(`Missing Story text for ${language}`);
   }
-  const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, clearBoardGroups, clearBoardSeeds, clearBoardLastGroup,
+  const stages = levels.map(({ board, tileTypes, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, staticBoard, clearBoardGroups, clearBoardSeeds, clearBoardLastGroup,
     delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar,
     rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText, tileImages,
-    singleStar, secondStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar }) => {
+    singleStar, firstStarText, secondStarText, blueStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar }) => {
     const { rows, cols, filledBottomRows } = board;
     const clearBoard = clearBoardGroups !== undefined;
+    if (staticBoard !== undefined && (staticBoard !== true || clearBoard || refillAfterRemoval || delivery || buffs)) {
+      throw new RangeError('Invalid Story static board');
+    }
     const target = clearBoard ? rows * cols : goal ? goalTarget(goal, board, tileTypes) : targetItems ?? targetTiles;
     if (target === undefined || !Number.isSafeInteger(target) || target < 1 ||
         (clearBoard && (goal || targetItems !== undefined || targetTiles !== undefined)) ||
@@ -190,7 +196,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
           victory.blueFourthStarEnding < 0 || victory.blueFourthStarEnding >= victory.endings.length || victory.endings.length < 2)))) {
       throw new RangeError('Invalid Story victory configuration');
     }
-    for (const text of [goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, ruleStar, defeatText, secondStarText,
+    for (const text of [goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, ruleStar, defeatText, firstStarText, secondStarText, blueStarText,
       tool?.label, opponentText, stalemateText, victory?.prompt, victory?.fourthStar, milestoneStar?.hint,
       ...(victory?.endings.flatMap(({ title, choice }) => [title, choice]) ?? [])]) {
       if (text !== undefined && (!(typeof text?.en === 'string' && text.en.trim()) ||
@@ -205,11 +211,12 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
       },
       random: { seedPolicy: 'fresh_per_game' },
       incomingRows: {
-        kind: 'generated', tilesPerRow: cols, previewNextRow: !refillAfterRemoval && !clearBoard, allowEarlyDrop: !refillAfterRemoval && !clearBoard,
+        kind: 'generated', tilesPerRow: cols, previewNextRow: !refillAfterRemoval && !clearBoard && !staticBoard, allowEarlyDrop: !refillAfterRemoval && !clearBoard && !staticBoard,
         initialIntervalMs: rowIntervalMs, minimumIntervalMs: rowIntervalMs, decreaseEveryRows: 1, decreaseByMs: 0,
         removalDurationFractionOfInterval: removalDurationMs / rowIntervalMs
       },
       refillAfterRemoval,
+      staticBoard,
       clearBoardGroups,
       clearBoardLastGroup,
       delivery,
@@ -225,7 +232,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
       : challengeById(stageChallenge ?? thirdStar);
     return { level, clearBoardSeeds, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, deliveryIcon,
       createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar,
-      singleStar, secondStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar };
+      singleStar, firstStarText, secondStarText, blueStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar };
   });
   return { stages, messages, withoutLives };
 }
