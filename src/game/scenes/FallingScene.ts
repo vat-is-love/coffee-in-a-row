@@ -106,6 +106,8 @@ export class FallingScene extends Scene {
   private goalOverlay?: GameObjects.Graphics;
   private columnTargets = new Map<number, GameObjects.Text>();
   private tileHealthOverlay?: GameObjects.Graphics;
+  private tileMarkerOverlay?: GameObjects.Graphics;
+  private markedTiles: TileView[] = [];
   private opponentCuePosition?: Position;
   private opponentCueSprites: GameObjects.Image[] = [];
   private storyIcons = new Map<number, Textures.CanvasTexture>();
@@ -290,6 +292,7 @@ export class FallingScene extends Scene {
   update(_time: number, delta: number): void {
     if (this.failed) return;
     this.drawPendingOutline();
+    this.drawTileMarkers();
     if (this.gameOver || document.hidden) return;
     if (this.playback) {
       this.updateReplay(delta);
@@ -459,6 +462,9 @@ export class FallingScene extends Scene {
     this.tileHealthOverlay = this.rule?.tileHealth ? this.add.graphics() : undefined;
     if (this.tileHealthOverlay) this.boardContainer.add(this.tileHealthOverlay);
     this.drawTileHealth();
+    this.tileMarkerOverlay = this.rule?.markedTiles ? this.add.graphics() : undefined;
+    if (this.tileMarkerOverlay) this.boardContainer.add(this.tileMarkerOverlay);
+    this.syncTileMarkers();
     this.opponentCueSprites = this.opponentCuePosition ? this.makeOpponentCue(this.opponentCuePosition, 0) : [];
     this.opponentCueSprites.forEach(sprite => sprite.setAlpha(0.7));
     this.createBoardFooter();
@@ -479,6 +485,37 @@ export class FallingScene extends Scene {
   private renderBoard(): void {
     this.board.flat().forEach(tile => tile?.sprite.destroy());
     this.board = this.state.grid.map((row, r) => row.map((color, c) => color < 0 ? null : this.makeTile(r, c, color)));
+  }
+
+  private syncTileMarkers(): void {
+    this.markedTiles = (this.rule?.markedTiles ?? []).flatMap(({ row, col }) => {
+      const tile = this.board[row][col];
+      return tile ? [tile] : [];
+    });
+  }
+
+  private drawTileMarkers(): void {
+    const overlay = this.tileMarkerOverlay;
+    if (!overlay) return;
+    overlay.clear();
+    if (!this.markedTiles.length) return;
+    this.boardContainer.bringToTop(overlay);
+    overlay.fillStyle(0xffe267).lineStyle(2, 0x32253a);
+    for (const tile of this.markedTiles) {
+      if (this.removingTiles.has(tile)) continue;
+      const x = tile.sprite.x + 21;
+      const y = tile.sprite.y - 21;
+      overlay.beginPath();
+      overlay.moveTo(x, y - 9);
+      overlay.lineTo(x + 3, y - 3);
+      overlay.lineTo(x + 9, y);
+      overlay.lineTo(x + 3, y + 3);
+      overlay.lineTo(x, y + 9);
+      overlay.lineTo(x - 3, y + 3);
+      overlay.lineTo(x - 9, y);
+      overlay.lineTo(x - 3, y - 3);
+      overlay.closePath().fillPath().strokePath();
+    }
   }
 
   private makeTile(row: number, col: number, color: number, y = row * 64 + 32): TileView {
@@ -1286,6 +1323,7 @@ export class FallingScene extends Scene {
     this.board = previewBoard;
     this.state = result.state;
     this.settlingPreview = null;
+    this.syncTileMarkers();
     if (effects) await this.applyRuleEffects(effects);
     if (effects?.reveal) await this.playRuleReveal(effects.reveal);
     this.drawTileHealth();
@@ -1501,6 +1539,7 @@ export class FallingScene extends Scene {
     this.board = board;
     this.state = result.state;
     this.rule?.afterOverflow?.(result);
+    this.syncTileMarkers();
     this.advanceChallenge({ type: 'board', grid: this.state.grid });
     this.settlingPreview = null;
     this.removingTiles.clear();
@@ -1584,7 +1623,10 @@ export class FallingScene extends Scene {
       await this.wait(100);
       for (const target of this.rule?.afterReveal?.(this.state) ?? []) {
         await this.animate([sprite], { x: target.col * 64 + 32, y: target.row * 64 + 32 }, 100);
+        const marked = this.board[target.row][target.col];
+        if (marked && this.rule?.markedTiles) this.markedTiles.push(marked);
       }
+      this.syncTileMarkers();
     }
     sprite.destroy();
     this.createHUD();
@@ -1631,6 +1673,7 @@ export class FallingScene extends Scene {
     this.state = result.state;
     this.advanceChallenge({ type: 'board', grid: this.state.grid, afterRow: true, deliveredItems: result.deliveries.length });
     const effects = this.rule?.afterRow?.(this.state, result);
+    this.syncTileMarkers();
     if (effects) await this.applyRuleEffects(effects);
     this.settlingPreview = null;
     this.removingTiles.clear();

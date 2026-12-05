@@ -31,6 +31,7 @@ export type StoryRule = {
   readonly milestones?: number;
   readonly failureReveals?: readonly (Position & { tile: number })[];
   readonly covered?: ReadonlySet<number>;
+  readonly markedTiles?: readonly Position[];
   revealTile?(state: FallingState, position: Position): number | undefined;
   canTarget?(state: FallingState, position: Position): boolean;
   tileHealth?(state: FallingState): (Position & { hp: number; maxHp: number })[];
