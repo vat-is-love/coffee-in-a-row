@@ -11,7 +11,7 @@ export function isGameSpeed(value: unknown): value is GameSpeed {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(gameSpeeds, value);
 }
 export const speedMarks = { normal: '', thoughtful: 'T', meditative: 'M' } as const;
-export type Awards = Partial<Record<GameSpeed, number>> & { first?: (GameSpeed | null)[] };
+export type Awards = Partial<Record<GameSpeed, number>> & { first?: (GameSpeed | null)[]; endings?: number[] };
 const awardSpeeds = Object.keys(gameSpeeds) as GameSpeed[];
 export function awardSpeed(awards: Awards, star: number): GameSpeed | undefined {
   return awards.first?.[star] ?? awardSpeeds.find(speed => ((awards[speed] ?? 0) & (1 << star)) !== 0);
@@ -96,16 +96,19 @@ export function getStoryAwards(mode: StoryMode, index: number): Awards {
 }
 
 export function saveStoryCheckpoint(
-  storyMode: StoryMode, levelIndex: number, { second, third, fourth = false, speed = 'normal' }: { second: boolean; third: boolean; fourth?: boolean; speed?: GameSpeed }
+  storyMode: StoryMode, levelIndex: number, { second, third, fourth = false, speed = 'normal', ending }: {
+    second: boolean; third: boolean; fourth?: boolean; speed?: GameSpeed; ending?: number;
+  }
 ): void {
   const checkpoint = getStoryCheckpoint(storyMode);
   const completed = levelIndex - 1;
   const awards = getStoryAwards(storyMode, completed);
   const earned = 1 | (Number(second) << 1) | (Number(third) << 2) | (Number(fourth) << 3) | (Number(second && third) << 4);
-  if (speed !== 'normal' || fourth || campaignAwards(storyMode)[completed]) {
+  if (speed !== 'normal' || fourth || ending !== undefined || campaignAwards(storyMode)[completed]) {
+    const endings = ending === undefined ? awards.endings : [...new Set([...(awards.endings ?? []), ending])];
     const first = [0, 1, 2, 3].map(star => awardSpeed(awards, star) ?? (earned & (1 << star) ? speed : null));
     pendingAwards[storyMode] = { ...campaignAwards(storyMode),
-      [completed]: { ...awards, [speed]: (awards[speed] ?? 0) | earned, first } };
+      [completed]: { ...awards, [speed]: (awards[speed] ?? 0) | earned, first, endings } };
   }
   const missingKey = missingSecondStarKeys[storyMode];
   if (second) {
@@ -278,6 +281,15 @@ const russian: Record<string, string> = {
   'First star': 'Первая звезда',
   'Second star': 'Вторая звезда',
   'Third star': 'Третья звезда',
+  'Fourth star': 'Четвёртая звезда',
+  'Turns': 'Ходы',
+  'Groups': 'Группы',
+  'Regenerate': 'Перегенерировать',
+  'Enter a group count in this range': 'Введите число групп из этого диапазона',
+  'Tiles left': 'Осталось фишек',
+  'No groups left': 'Доступных групп больше нет',
+  'Clear the entire board.': 'Полностью очистите поле.',
+  'Tiles fall down after a clear. No new tiles enter the board.': 'После снятия группы фишки падают вниз. Новые фишки не появляются.',
   'How to earn stars': 'Как получить звёзды',
   'Win the level.': 'Пройдите уровень.',
   'Win without losing a life.': 'Пройдите уровень без потери жизней.',

@@ -84,6 +84,31 @@ body {
   position: relative;
 }
 
+.story-debug-controls {
+  position: absolute;
+  top: 68px;
+  left: max(24px, calc((100% - 596px) / 2));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+  font-size: 12px;
+  z-index: 1;
+}
+.story-debug-controls label { display: flex; align-items: center; gap: 6px; }
+.story-debug-controls input,
+.story-debug-controls button {
+  min-height: 25px;
+  padding: 2px 6px;
+  border: 1px solid var(--color-accent);
+  border-radius: 5px;
+  background: var(--color-bg);
+  color: inherit;
+  font: inherit;
+}
+.story-debug-controls input { width: 44px; }
+.story-debug-controls button { cursor: pointer; }
+
 /* Phaser Canvas */
 canvas {
   display: block;

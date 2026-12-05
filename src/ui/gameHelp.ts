@@ -4,7 +4,7 @@ import { rowsPerLife } from '../game/render/storyLives';
 import { installMenuKeyboard } from './keyboard';
 import { getPreferences, getStoryCheckpoint, t } from './preferences';
 import { storyVictoryCondition } from './storyIntro';
-import { storyStarRules } from './storyStarHelp';
+import { revealedFourthStar, storyStarRules } from './storyStarHelp';
 
 export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']): void {
   const dialog = document.createElement('dialog');
@@ -22,7 +22,8 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
     const starsHeading = document.createElement('h2');
     starsHeading.textContent = t('How to earn stars');
     stars.append(starsHeading, storyStarRules(rules.stage.thirdStar, rules.hasLives, rules.levelIndex < getStoryCheckpoint(mode),
-      rules.stage.singleStar, rules.stage.secondStarText?.[getPreferences().language]));
+      rules.stage.singleStar, rules.stage.secondStarText?.[getPreferences().language],
+      revealedFourthStar(mode, rules.levelIndex, rules.stage)));
 
     const goal = document.createElement('section');
     const goalHeading = document.createElement('h2');
@@ -53,7 +54,9 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
       : rules.stage?.createRule ? 'Tap groups of 2+' :
         'Tap a group of two or more matching tiles that touch along an edge. After a clear, the remaining columns move toward the center.'));
     addRule(t('Use the arrow keys or WASD to move and Enter or Space to clear a group.'));
-    if (!refill) {
+    if (rules.level.clearBoardGroups !== undefined) {
+      addRule(t('Tiles fall down after a clear. No new tiles enter the board.'));
+    } else if (!refill) {
       addRule(t('New rows arrive from above when the timer runs out.'));
       if (rules.level.incomingRows.allowEarlyDrop) addRule(t('Drop the next row early with the button below the board or the E key.'));
       if (!rules.stage?.createRule) addRule(t(rules.hasLives

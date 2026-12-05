@@ -32,6 +32,14 @@
         "types": ["horizontal"],
         "schedule": { "firstRow": 9, "everyRows": 9 }
       }
+    },
+    {
+      "briefing": { "en": "Clear the test board.", "ru": "Очистите тестовое поле." },
+      "board": { "rows": 4, "cols": 4, "filledBottomRows": 4 },
+      "tileTypes": 3,
+      "rowIntervalMs": 500,
+      "removalDurationMs": 80,
+      "clearBoardGroups": 4
     }
   ]
 }

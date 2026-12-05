@@ -26,7 +26,9 @@ export function createStoryTileTexture(textures: Textures.TextureManager, key: s
   return texture;
 }
 
-export function drawStoryIcon(texture: Textures.CanvasTexture, icon: StoryIcon): void {
+export function drawStoryIcon(
+  texture: Textures.CanvasTexture, icon: StoryIcon, split?: { y: number; top: boolean }
+): void {
   const appearance = icon.round ?? icon;
   const { color, ink } = appearance;
   const ctx = texture.context;
@@ -43,11 +45,19 @@ export function drawStoryIcon(texture: Textures.CanvasTexture, icon: StoryIcon):
   }
   const outline = new Path2D(icon.shape === 'rounded-square' ? roundedSquare : undefined);
   if (!icon.shape) outline.arc(32, 32, 27, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill(outline);
-  ctx.strokeStyle = ink ?? '#252039';
-  ctx.lineWidth = ink ? 3 : 2;
-  ctx.stroke(outline);
+  if (!split?.top) {
+    ctx.fillStyle = color;
+    ctx.fill(outline);
+    ctx.strokeStyle = ink ?? '#252039';
+    ctx.lineWidth = ink ? 3 : 2;
+    ctx.stroke(outline);
+  }
+  ctx.save();
+  if (split) {
+    ctx.beginPath();
+    ctx.rect(0, split.top ? 0 : split.y, 64, split.top ? split.y : 64 - split.y);
+    ctx.clip();
+  }
   if ('path' in appearance) {
     ctx.fillStyle = ink ?? '#eff6ff';
     ctx.fill(new Path2D(appearance.path), 'evenodd');
@@ -58,5 +68,6 @@ export function drawStoryIcon(texture: Textures.CanvasTexture, icon: StoryIcon):
     ctx.fillStyle = '#fff';
     ctx.fillText(appearance.glyph, 32, 34, 48);
   }
+  ctx.restore();
   texture.refresh();
 }

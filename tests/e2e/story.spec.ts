@@ -389,7 +389,7 @@ test('story maps show separate checkpoints and allow replay without losing acces
   const shadyLevel = page.getByRole('button', { name: 'Level 1 · Completed' });
   await expect(shadyLevel).toBeEnabled();
   await expect(shadyLevel).toHaveAccessibleDescription('Stars 3/3');
-  await expect(page.locator('.story-map button')).toHaveCount(1);
+  await expect(page.locator('.story-map button')).toHaveCount(2);
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: /^Test campaign/ }).click();
   const levels = page.locator('.story-map button');

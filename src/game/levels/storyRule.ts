@@ -15,6 +15,11 @@ export type StoryRule = {
   /** Capture mutable rule data so a replay can restore this turn. */
   checkpoint(): () => void;
   readonly progress: number;
+  readonly turns?: number;
+  victory?(state: FallingState): {
+    endings: [number] | [number, number];
+    split?: { ending: number; positions: Position[]; y: number };
+  };
   readonly secondaryProgress?: number;
   readonly complete?: boolean;
   readonly failed?: boolean;
@@ -28,6 +33,7 @@ export type StoryRule = {
   tileHealth?(state: FallingState): (Position & { hp: number; maxHp: number })[];
   clear?(state: FallingState, position: Position, usingTool: boolean, opponent: boolean): StoryClear;
   canPlay?(state: FallingState, toolCharges: number): boolean;
+  beforeOpponentTurn?(state: FallingState): RuleEffects | void;
   opponentMove?(state: FallingState): Position | undefined;
   recolorTurn?(state: FallingState, opponent: boolean): Position[];
   afterClear?(before: FallingState, result: Clear, toolCharges: number): RuleEffects | void;

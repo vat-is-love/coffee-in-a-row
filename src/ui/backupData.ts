@@ -16,7 +16,7 @@ const validAwards = (value: unknown) => object(value) && Object.entries(value).e
     Object.entries(awards).every(([speed, mask]) => speed === 'first'
       ? Array.isArray(mask) && mask.length === 4 && mask.every((mark, star) =>
         mark === null || (speeds.includes(mark) && uint(awards[mark]) && (Number(awards[mark]) & (1 << star)) !== 0))
-      : speeds.includes(speed) && uint(mask) && mask <= 31)));
+      : speed === 'endings' ? levelIndices(mask) : speeds.includes(speed) && uint(mask) && mask <= 31)));
 const levelIndices = (v: unknown) => Array.isArray(v) && v.every(uint);
 function validateData(key: string, raw: string): void {
   const v: unknown = JSON.parse(raw);

@@ -3,7 +3,7 @@ import { getStoryConfig, type loadStory, type StoryMode } from '../game/levels/s
 import type { Textures } from 'phaser';
 import { getPreferences, getStoryCheckpoint, t } from './preferences';
 import { showStoryResult } from './storyResult';
-import { storyChallengeHint } from './storyStarHelp';
+import { revealedFourthStar, storyChallengeHint } from './storyStarHelp';
 
 const demoTiles = new Map([
   ['group', 0], ['horizontal', ROW_CLEAR_ITEM], ['vertical', COLUMN_CLEAR_ITEM],
@@ -62,7 +62,8 @@ export function storyVictoryCondition(
   { goalText, noLivesGoalText, level, target }: ReturnType<typeof loadStory>['stages'][number], withoutLives = false
 ): string {
   const { language } = getPreferences();
-  const objective = goalText?.[language] ?? `${t(level.delivery ? 'Items to deliver' : 'Tiles to clear')}: ${target}`;
+  const objective = goalText?.[language] ?? (level.clearBoardGroups !== undefined ? t('Clear the entire board.') :
+    `${t(level.delivery ? 'Items to deliver' : 'Tiles to clear')}: ${target}`);
   if (withoutLives && noLivesGoalText) return `${objective} ${noLivesGoalText[language]}`;
   return level.buffs && !level.delivery ? `${objective} · ${t('Use a power-up')}` : objective;
 }
@@ -94,10 +95,10 @@ function storyLevelDetails(
     if (demo) description.append(demo);
   }
   const conditions = addSection(t('Victory conditions'), storyVictoryCondition(stage, withoutLives));
-  const noHearts = withoutLives || (stage.createRule ? !stage.ruleLives : stage.level.refillAfterRemoval);
+  const noHearts = withoutLives || stage.level.clearBoardGroups !== undefined || (stage.createRule ? !stage.ruleLives : stage.level.refillAfterRemoval);
   const stars = document.createElement('p');
   stars.textContent = stage.secondStarText?.[language] ?? (stage.singleStar ? t('Win the level.') : t(noHearts
-    ? stage.createRule && !thirdStar ? 'In a level without lives, every win earns the second star.' :
+    ? (stage.createRule || stage.level.clearBoardGroups !== undefined) && !thirdStar ? 'In a level without lives, every win earns the second star.' :
       'Without lives, winning earns two stars. The third star requires a separate challenge.'
     : 'Win the level for the first star. Win without losing a life for the second star.'));
   if (stage.secondStarText) {
@@ -110,6 +111,8 @@ function storyLevelDetails(
   if (!stage.singleStar && (completed || thirdStar || stage.createRule)) {
     addSection(t('Third star')).append(storyChallengeHint(thirdStar, completed));
   }
+  const fourthStar = revealedFourthStar(mode, levelIndex, stage);
+  if (fourthStar) addSection(t('Fourth star'), fourthStar);
   return details;
 }
 

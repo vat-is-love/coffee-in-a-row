@@ -27,6 +27,9 @@ test('invalid, future and oversized backups are refused before changing storage'
     expect(() => restoreBackup(s, bad as typeof b)).toThrow();
     expect(s.getItem(BACKUP_KEYS[1])).toBe(JSON.stringify([record]));
   }
+  const invalidEndings = JSON.stringify({ language: 'ru', vibration: false,
+    storyAwards: { 'story-large': { 0: { normal: 1, endings: [-1] } } } });
+  expect(() => restoreBackup(s, { ...b, data: { [BACKUP_KEYS[0]]: invalidEndings } })).toThrow();
   expect(() => parseBackup(' '.repeat(4 * 1024 * 1024 + 1))).toThrow();
 });
 test('restore merges results without duplicates and imports settings', () => {
@@ -36,7 +39,7 @@ test('restore merges results without duplicates and imports settings', () => {
     storyCheckpoint: 3, largeStoryCheckpoint: 2, shadySoulsCheckpoint: 1,
     largeStoryThirdStars: [1], shadySoulsThirdStars: [0], largeStoryMissingSecondStars: [1],
     shadySoulsBlueThirdStars: [0], storyWithoutLives: true,
-    storyAwards: { 'story-large': { 0: { normal: 3, meditative: 7, first: ['normal', 'normal', 'meditative', null] } } }
+    storyAwards: { 'story-large': { 0: { normal: 3, meditative: 7, first: ['normal', 'normal', 'meditative', null], endings: [0, 1] } } }
   }));
   const zen = { ...record, zen: true };
   source.setItem(BACKUP_KEYS[1], JSON.stringify([record, zen]));

@@ -1,4 +1,5 @@
 import { SeededRNG } from './rng';
+import { generateClearBoard } from './clearBoard';
 import type { Position } from './types';
 import level from '@game/levels/falling.json';
 import { fixedTiles, levelSeed } from '../levels/initial';
@@ -33,6 +34,7 @@ export type FallingLevel = {
   objective: { type: string; targetRows: number | null };
   lossCondition: { type: string };
   refillAfterRemoval?: boolean;
+  clearBoardGroups?: number;
   delivery?: ItemSchedule | ClearSchedule;
   deliveryLimit?: number;
   recruitOnClear?: boolean;
@@ -81,7 +83,7 @@ function generateRow(rng: SeededRNG, { board, delivery }: FallingLevel, rowNumbe
 }
 
 export function createFalling(seed?: number, description: FallingLevel = fallingLevel): FallingState {
-  const { board, rules, incomingRows, objective, lossCondition, delivery, buffs } = description;
+  const { board, rules, incomingRows, objective, lossCondition, delivery, buffs, clearBoardGroups } = description;
   const { rows, cols, tileTypes, initial } = board;
   const { initialIntervalMs, minimumIntervalMs, decreaseEveryRows, decreaseByMs, removalDurationFractionOfInterval } = incomingRows;
   if (!Number.isInteger(rows) || rows < 2 || !Number.isInteger(cols) || cols < 1 ||
@@ -127,7 +129,14 @@ export function createFalling(seed?: number, description: FallingLevel = falling
   }
   const rng = new SeededRNG(seed ?? levelSeed(description.random));
   let grid: FallingGrid;
-  if (initial.kind === 'generated' && 'filledBottomRows' in initial &&
+  if (clearBoardGroups !== undefined) {
+    if (description.refillAfterRemoval || delivery || buffs || description.recruitOnClear ||
+        incomingRows.previewNextRow || incomingRows.allowEarlyDrop ||
+        initial.kind !== 'generated' || !('filledBottomRows' in initial) || initial.filledBottomRows !== rows) {
+      throw new RangeError('Clear-board levels require a full board without incoming tiles');
+    }
+    grid = generateClearBoard(board, clearBoardGroups, rng);
+  } else if (initial.kind === 'generated' && 'filledBottomRows' in initial &&
       Number.isInteger(initial.filledBottomRows) && initial.filledBottomRows >= 0 &&
       initial.emptyTopRows >= 0 && initial.filledBottomRows + initial.emptyTopRows === rows) {
     grid = Array.from({ length: rows }, (_, row) =>
@@ -141,7 +150,7 @@ export function createFalling(seed?: number, description: FallingLevel = falling
     throw new RangeError('Invalid Falling Rows starting layout');
   }
   if (description.refillAfterRemoval) ensureGroup(grid);
-  const nextRow = description.refillAfterRemoval ? [] : generateRow(rng, description, 1);
+  const nextRow = description.refillAfterRemoval || clearBoardGroups !== undefined ? [] : generateRow(rng, description, 1);
   return {
     grid, nextRow, seed: rng.getSeed(), score: 0, rowsAdded: 0, delivered: 0,
     buffsSpawned: 0, nextBuffRow: buffs?.schedule.firstRow
@@ -338,6 +347,7 @@ export function addFallingRow(state: FallingState, description: FallingLevel = f
   state: FallingState; added: Position[]; overflow: boolean; motions: TileMotion[]; deliveries: TileMotion[];
   buff?: Position & { tile: number };
 } {
+  if (description.clearBoardGroups !== undefined) return { state, added: [], overflow: false, motions: [], deliveries: [] };
   if (state.grid[0].some(color => color >= 0)) return { state, added: [], overflow: true, motions: [], deliveries: [] };
   const { board, buffs } = description;
   const grid = state.grid.map(row => [...row]);

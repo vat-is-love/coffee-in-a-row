@@ -9,6 +9,7 @@ import type { FallingScene } from '../game/scenes/FallingScene';
 import type { GameScene } from '../game/scenes/GameScene';
 import { showGameHelp } from './gameHelp';
 import { showStoryIntro } from './storyIntro';
+import { storyDebugEnabled } from './storyDebug';
 import type { Game } from 'phaser';
 import { competitiveReplayRevision, matchesReplayRevision, parseReplay, removeSavedReplay, replayActions, replayFromHash, replayHash,
   saveReplay, savedReplays, type GameReplay } from './replays';
@@ -265,11 +266,13 @@ export function installSettings(game: Game): void {
     const map = document.createElement('div');
     map.className = 'story-map';
     panel.append(map);
+    const debug = storyDebugEnabled();
     for (let index = count - 1; index >= 0; index--) {
-      const state = index < completed ? t('Completed') : index > completed ? t('Locked') : '';
+      const canPreview = index <= completed || (debug && config.levels[index].clearBoardGroups !== undefined);
+      const state = index < completed ? t('Completed') : !canPreview ? t('Locked') : '';
       const label = `${t('Level')} ${index + 1}`;
-      const button = addButton(state ? `${label} · ${state}${index > completed ? ' 🔒' : ''}` : label,
-        index <= completed ? () => previewStoryLevel(mode, index) : undefined, map);
+      const button = addButton(state ? `${label} · ${state}${canPreview ? '' : ' 🔒'}` : label,
+        canPreview ? () => previewStoryLevel(mode, index) : undefined, map);
       const stars = storyStars(getStoryAwards(mode, index), 'level-stars', config.levels[index].singleStar);
       button.setAttribute('aria-description', stars.getAttribute('aria-label')!);
       stars.setAttribute('aria-hidden', 'true');
@@ -280,7 +283,9 @@ export function installSettings(game: Game): void {
       resetStoryProgress(mode);
       storyMap(mode);
     } : undefined);
-    map.children[Math.max(0, count - 1 - completed)].scrollIntoView({ block: 'center' });
+    const debugLevel = debug ? config.levels.findIndex(level => level.clearBoardGroups !== undefined) : -1;
+    const focusLevel = debugLevel >= 0 ? debugLevel : completed;
+    map.children[Math.max(0, count - 1 - focusLevel)].scrollIntoView({ block: 'center' });
   }
 
   function previewStoryLevel(mode: StoryMode, index: number): void {

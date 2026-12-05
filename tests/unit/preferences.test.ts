@@ -94,12 +94,13 @@ test('story stars keep their speed and blue-third marks through a restart and re
   });
   vi.stubGlobal('document', { documentElement: { lang: '' } });
   let prefs = await import('../../src/ui/preferences');
-  prefs.saveStoryCheckpoint('story-large', 1, { second: false, third: false, fourth: true, speed: 'thoughtful' });
-  prefs.saveStoryCheckpoint('story-large', 1, { second: true, third: true, speed: 'meditative' });
+  prefs.saveStoryCheckpoint('story-large', 1, { second: false, third: false, fourth: true, speed: 'thoughtful', ending: 1 });
+  prefs.saveStoryCheckpoint('story-large', 1, { second: true, third: true, speed: 'meditative', ending: 0 });
+  prefs.saveStoryCheckpoint('story-large', 1, { second: true, third: true, ending: 1 });
   vi.resetModules();
   prefs = await import('../../src/ui/preferences');
   expect(prefs.getStoryAwards('story-large', 0)).toEqual({
-    normal: 23, thoughtful: 9, meditative: 23, first: ['normal', 'normal', 'normal', 'thoughtful']
+    normal: 23, thoughtful: 9, meditative: 23, first: ['normal', 'normal', 'normal', 'thoughtful'], endings: [1, 0]
   });
   prefs.resetStoryProgress('story-large');
   expect(prefs.getStoryAwards('story-large', 0)).toEqual({ normal: 0 });

@@ -1,6 +1,12 @@
-import type { StoryChallenge } from '../game/levels/story';
+import type { loadStory, StoryChallenge, StoryMode } from '../game/levels/story';
 import { installMenuKeyboard } from './keyboard';
-import { getPreferences, t } from './preferences';
+import { awardSpeed, getPreferences, getStoryAwards, t } from './preferences';
+
+export function revealedFourthStar(mode: StoryMode, index: number, stage: ReturnType<typeof loadStory>['stages'][number]): string | undefined {
+  if (awardSpeed(getStoryAwards(mode, index), 3)) {
+    return (stage.victory?.fourthStar ?? stage.fourthStar?.hint)?.[getPreferences().language];
+  }
+}
 
 export function storyChallengeHint(challenge: StoryChallenge | undefined, revealed: boolean): HTMLElement {
   const hint = document.createElement('p');
@@ -16,7 +22,7 @@ export function storyChallengeHint(challenge: StoryChallenge | undefined, reveal
   return locked;
 }
 
-export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: boolean, revealed: boolean, singleStar = false, secondStarText?: string): HTMLElement {
+export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: boolean, revealed: boolean, singleStar = false, secondStarText?: string, fourthStarText?: string): HTMLElement {
   const rules = document.createElement('dl');
   rules.className = 'story-star-rules';
   const addRule = (label: string, text?: string) => {
@@ -39,10 +45,11 @@ export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: 
     ? 'Earn the third star without losing a life in that attempt.'
     : 'In a level without lives, the third star is always blue.');
   blue.previousElementSibling!.classList.add('blue-third-star');
+  if (fourthStarText) addRule('Fourth star').textContent = fourthStarText;
   return rules;
 }
 
-export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLives: boolean, singleStar = false, secondStarText?: string): HTMLButtonElement {
+export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLives: boolean, singleStar = false, secondStarText?: string, fourthStarText?: string): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'story-star-help';
@@ -58,7 +65,7 @@ export function storyStarHelpButton(challenge: StoryChallenge | undefined, hasLi
         <button class="settings-close" aria-label="${t('Close')}">×</button>
         <h1 id="story-star-help-title">${t('How to earn stars')}</h1>
       </form>`;
-    dialog.append(storyStarRules(challenge, hasLives, true, singleStar, secondStarText));
+    dialog.append(storyStarRules(challenge, hasLives, true, singleStar, secondStarText, fourthStarText));
     installMenuKeyboard(dialog);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     button.closest('dialog')!.append(dialog);
