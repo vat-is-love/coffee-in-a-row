@@ -97,7 +97,7 @@ export function getStoryAwards(mode: StoryMode, index: number): Awards {
 
 export function saveStoryMilestones(mode: StoryMode, index: number, mask: number, required: number, speed: GameSpeed): void {
   const awards = getStoryAwards(mode, index);
-  const previous = awards.milestones ?? 0;
+  const previous = (awards.milestones ?? 0) & required;
   const milestones = previous | (mask & required);
   if (milestones !== previous) {
     const earned = milestones === required ? 1 << 3 : 0;

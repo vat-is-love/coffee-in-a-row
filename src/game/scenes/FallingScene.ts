@@ -5,7 +5,7 @@ import { createHud, openGameMenu } from '../render/hud';
 import { createStoryLives, renderStoryLives, rowsPerLife, storyLives } from '../render/storyLives';
 import { awardSpeed, gameSpeeds, getPreferences, getStoryAwards, saveStoryCheckpoint, saveStoryMilestones, t, vibrate } from '../../ui/preferences';
 import { Scene, GameObjects, Input, type Textures } from 'phaser';
-import { fallingLevel, isStaticBoard, createFalling, clearAt, ensureGroup, findGroup, findRemoval, addFallingRow, recoverOverflow, rowInterval, ROW_CLEAR_ITEM, COLUMN_CLEAR_ITEM, BOMB_ITEM, STORY_ITEM, RECRUIT_TILE, BUFF_TILES, turnDuration, type FallingLevel, type FallingState } from '../logic/falling';
+import { fallingLevel, isStaticBoard, createFalling, clearAt, ensureGroup, findGroup, findRemoval, addFallingRow, recoverOverflow, releaseHeldTile, rowInterval, ROW_CLEAR_ITEM, COLUMN_CLEAR_ITEM, BOMB_ITEM, STORY_ITEM, RECRUIT_TILE, BUFF_TILES, turnDuration, type FallingLevel, type FallingState } from '../logic/falling';
 import { getStoryConfig, isStoryMode, loadStory, storyTitle, victoryEndingStars, type StoryChallenge, type StoryChallengeEvent, type StoryMode } from '../levels/story';
 import type { Position } from '../logic/types';
 import { showFallingLeaderboard } from '../../ui/fallingLeaderboard';
@@ -1190,7 +1190,7 @@ export class FallingScene extends Scene {
     const reveal = rule?.revealTile?.bind(rule, this.state);
     const plan = rule?.planClear?.(this.state, pos);
     const result: StoryClear = rule?.clear?.(this.state, pos, usingTool, opponent) ??
-      clearAt(this.state, pos, this.level, incomingItem, usingTool ? [pos] : plan?.removed, reveal);
+      clearAt(this.state, pos, this.level, incomingItem, usingTool ? [pos] : plan?.removed, reveal, plan?.held);
     if (!result.removed.length) return false;
     const hint = this.puzzleHint;
     const next = hint?.path[0];
@@ -1611,25 +1611,50 @@ export class FallingScene extends Scene {
     this.processPending();
   }
 
-  private async playRuleReveal({ row, col, tile, rows }: NonNullable<RuleEffects['reveal']>): Promise<void> {
-    const { sprite } = this.makeTile(row, col, tile);
-    await this.wait(100);
+  private async playRuleReveal(reveal: NonNullable<RuleEffects['reveal']>): Promise<void> {
+    const { row, col, rows, pauseMs, travelMs } = reveal;
+    const { sprite: held } = this.board[row][col]!;
+    this.boardContainer.bringToTop(held);
+    await this.wait(pauseMs);
     for (let i = 0; i < rows; i++) {
-      const result = addFallingRow(this.state, this.level, true);
+      const result = addFallingRow(this.state, this.level, true, reveal);
       if (!result.added.length) break;
       await this.animateFallingRow(result);
-      this.boardContainer.bringToTop(sprite);
+      this.boardContainer.bringToTop(held);
     }
     if (rows) {
-      await this.wait(100);
+      await this.wait(pauseMs);
+      const { sprite } = this.makeTile(row, col, this.state.grid[row][col]);
+      held.setVisible(false);
       for (const target of this.rule?.afterReveal?.(this.state) ?? []) {
-        await this.animate([sprite], { x: target.col * 64 + 32, y: target.row * 64 + 32 }, 100);
+        await this.animate([sprite], { x: target.col * 64 + 32, y: target.row * 64 + 32 }, travelMs);
         const marked = this.board[target.row][target.col];
         if (marked && this.rule?.markedTiles) this.markedTiles.push(marked);
       }
-      this.syncTileMarkers();
+      sprite.destroy();
     }
-    sprite.destroy();
+    held.destroy();
+    const result = releaseHeldTile(this.state, reveal);
+    const board = this.board.map(cells => cells.map((): TileView | null => null));
+    const survivors = result.motions.map(({ from, to }) => {
+      const tile = this.board[from.row][from.col]!;
+      board[to.row][to.col] = tile;
+      return { tile, from, to };
+    });
+    const delivered = result.deliveries.map(({ from }) => this.board[from.row][from.col]!.sprite);
+    this.settlingPreview = { grid: result.state.grid, board };
+    await Promise.all([
+      ...survivors.filter(({ from, to }) => from.row !== to.row || from.col !== to.col)
+        .map(({ tile, to }) => this.animate([tile.sprite], { x: to.col * 64 + 32, y: to.row * 64 + 32 }, 200)),
+      this.animate(delivered, { alpha: 0 }, 200)
+    ]);
+    delivered.forEach(sprite => sprite.destroy());
+    for (const { tile, to } of survivors) Object.assign(tile, to);
+    this.board = board;
+    this.state = result.state;
+    this.rule?.afterRevealSettled?.(result.motions);
+    this.syncTileMarkers();
+    this.settlingPreview = null;
     this.createHUD();
   }
 

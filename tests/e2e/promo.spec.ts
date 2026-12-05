@@ -344,3 +344,35 @@ test('a packaged story tool can be disabled in the no-lives setting', { tag: '@s
   const scene = "window.__GAME__.scene.getScene('FallingScene')";
   expect(await page.evaluate(`[${scene}.toolCharges, ${scene}.toolArmed, !!${scene}.toolIcon]`)).toEqual([0, false, false]);
 });
+
+test('a revealed tile holds its column until the escape animation finishes', { tag: '@story' }, async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('coffee-preferences', JSON.stringify({
+      language: 'en', campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b', restrictedStoryCheckpoint: 4
+    }));
+  });
+  await page.goto('/');
+  await openStoryMap(page, /^Promo test campaign/);
+  await page.getByRole('button', { name: 'Level 5', exact: true }).click();
+  await beginStoryLevel(page, 5);
+  const scene = "window.__GAME__.scene.getScene('FallingScene')";
+  await page.evaluate(`
+    const stage = ${scene};
+    stage.level = { ...stage.level, refillAfterRemoval: false };
+    stage.state.grid = [[-1,1,-1,-1], [-1,0,-1,-1], [-1,0,-1,-1], [-1,-1,1,-1]];
+    stage.state.nextRow = [0, 0, 0, 0];
+    stage.selected = { row: 1, col: 1 };
+    stage.rule = {
+      progress: 0,
+      planClear: () => ({ removed: [{ row: 1, col: 1 }, { row: 2, col: 1 }], held: { row: 1, col: 1, tile: 10 } }),
+      afterClear: () => ({ reveal: { row: 1, col: 1, rows: 1, pauseMs: 200, travelMs: 250 } }),
+      afterReveal: () => [{ row: 3, col: 2 }],
+    };
+    stage.renderBoard();
+  `);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(`${scene}.state.grid[1][1] === 10 && !${scene}.board[1][1].sprite.visible`);
+  expect(await page.evaluate(`${scene}.state.grid.map(row => row[1])`)).toEqual([1, 10, -1, -1]);
+  await page.waitForFunction(`!${scene}.isProcessing && ${scene}.state.rowsAdded === 1`);
+  expect(await page.evaluate(`${scene}.state.grid.map(row => row[1])`)).toEqual([-1, -1, -1, 1]);
+});

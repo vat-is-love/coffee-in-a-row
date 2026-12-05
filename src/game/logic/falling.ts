@@ -209,7 +209,7 @@ export function findRemoval(grid: FallingGrid, start: Position): Position[] {
   return group.length >= 2 ? group : [];
 }
 
-function settle(grid: FallingGrid, removed: Position[] = [], center = true) {
+function settle(grid: FallingGrid, removed: Position[] = [], center = true, held?: Position) {
   const keys = new Set(removed.map(p => `${p.row},${p.col}`));
   const rows = grid.length;
   const cols = grid[0].length;
@@ -224,17 +224,26 @@ function settle(grid: FallingGrid, removed: Position[] = [], center = true) {
     while (survivors.length && grid[survivors.at(-1)!.row][col] === STORY_ITEM) {
       deliveries.push({ from: survivors.pop()!, to: { row: rows - 1, col } });
     }
-    if (!center || survivors.length) columns.push(survivors);
+    if (!center || held || survivors.length) columns.push(survivors);
   }
   const settled = Array.from({ length: rows }, () => Array<number>(cols).fill(-1));
   const offset = Math.floor((cols - columns.length) / 2);
   const motions: TileMotion[] = [];
-  columns.forEach((column, index) => column.forEach((from, i) => {
-    const to = { row: rows - column.length + i, col: offset + index };
-    settled[to.row][to.col] = grid[from.row][from.col];
-    motions.push({ from, to });
-  }));
+  columns.forEach((column, index) => {
+    const heldIndex = held?.col === index ? column.findIndex(({ row }) => row === held.row) : -1;
+    column.forEach((from, i) => {
+      const row = held && heldIndex >= i ? held.row - heldIndex + i : rows - column.length + i;
+      const to = { row, col: offset + index };
+      settled[to.row][to.col] = grid[from.row][from.col];
+      motions.push({ from, to });
+    });
+  });
   return { grid: settled, motions, deliveries };
+}
+
+export function releaseHeldTile(state: FallingState, position: Position) {
+  const { grid, motions, deliveries } = settle(state.grid, [position]);
+  return { state: { ...state, grid, delivered: state.delivered + deliveries.length }, motions, deliveries };
 }
 
 export function ensureGroup(grid: FallingGrid, added: Position[] = []): void {
@@ -255,7 +264,7 @@ export function ensureGroup(grid: FallingGrid, added: Position[] = []): void {
 /** Motion records preserve each surviving tile's identity through gravity and centering. */
 export function clearAt(state: FallingState, start: Position, description: FallingLevel = fallingLevel,
   incomingItem = false, removed = findRemoval(state.grid, start),
-  revealTile?: (position: Position) => number | undefined): {
+  revealTile?: (position: Position) => number | undefined, held?: Position & { tile: number }): {
   state: FallingState; removed: Position[]; motions: TileMotion[]; deliveries: TileMotion[]; refills: TileMotion[];
   recruit?: TileMotion; replacement?: Position & { previous: number };
   reveals?: (TileMotion & { tile: number })[];
@@ -264,19 +273,19 @@ export function clearAt(state: FallingState, start: Position, description: Falli
   if (!removed.length) return { state, removed, motions: [], deliveries: [], refills };
   const { board, refillAfterRemoval, delivery } = description;
   const recruits = description.recruitOnClear && state.grid[start.row][start.col] < STORY_ITEM;
-  const source = recruits || revealTile ? state.grid.map(row => [...row]) : state.grid;
+  const source = recruits || revealTile || held ? state.grid.map(row => [...row]) : state.grid;
   if (recruits) source[start.row][start.col] = RECRUIT_TILE;
   const isStart = ({ row, col }: Position) => row === start.row && col === start.col;
   const revealed = new Map<number, number>();
-  const cleared = recruits || revealTile ? removed.filter(pos => {
+  const cleared = recruits || revealTile || held ? removed.filter(pos => {
     if (recruits && isStart(pos)) return false;
-    const tile = revealTile?.(pos);
+    const tile = held?.row === pos.row && held.col === pos.col ? held.tile : revealTile?.(pos);
     if (tile === undefined) return true;
     source[pos.row][pos.col] = tile;
     revealed.set(pos.row * board.cols + pos.col, tile);
     return false;
   }) : removed;
-  const { grid, motions, deliveries } = settle(source, cleared, !refillAfterRemoval);
+  const { grid, motions, deliveries } = settle(source, cleared, !refillAfterRemoval, held);
   const reveals = revealed.size ? motions.flatMap(motion => {
     const { row, col } = motion.from;
     const tile = revealed.get(row * board.cols + col);
@@ -349,7 +358,7 @@ export function recoverOverflow(state: FallingState) {
 }
 
 /** Check overflow before mutating anything; the incoming row covers the full board width. */
-export function addFallingRow(state: FallingState, description: FallingLevel = fallingLevel, partial = false): {
+export function addFallingRow(state: FallingState, description: FallingLevel = fallingLevel, partial = false, held?: Position): {
   state: FallingState; added: Position[]; overflow: boolean; motions: TileMotion[]; deliveries: TileMotion[];
   buff?: Position & { tile: number };
 } {
@@ -359,7 +368,7 @@ export function addFallingRow(state: FallingState, description: FallingLevel = f
   const grid = state.grid.map(row => [...row]);
   const added: Position[] = [];
   for (let col = 0; col < board.cols; col++) {
-    let row = board.rows - 1;
+    let row = held?.col === col ? held.row - 1 : board.rows - 1;
     while (row >= 0 && grid[row][col] >= 0) row--;
     if (row < 0) continue;
     grid[row][col] = state.nextRow[col];
@@ -386,7 +395,7 @@ export function addFallingRow(state: FallingState, description: FallingLevel = f
     nextBuffRow += Math.max(minimumEveryRows, everyRows - Math.max(0, buffsSpawned - 1));
   }
   const nextRow = generateRow(rng, description, rowsAdded + 1);
-  const { grid: settled, motions, deliveries } = settle(grid);
+  const { grid: settled, motions, deliveries } = settle(grid, [], true, held);
   return {
     state: { ...state, grid: settled, nextRow, seed: rng.getSeed(), rowsAdded, delivered: state.delivered + deliveries.length, buffsSpawned, nextBuffRow },
     added, overflow: false, buff, motions, deliveries

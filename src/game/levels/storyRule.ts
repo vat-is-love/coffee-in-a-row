@@ -10,7 +10,7 @@ export type RuleEffects = {
   moves?: TileMotion[];
   exits?: Position[];
   escapes?: (Position & { replacement: number })[];
-  reveal?: Position & { tile: number; rows: number };
+  reveal?: Position & { rows: number; pauseMs: number; travelMs: number };
 };
 
 export type StoryRule = {
@@ -40,7 +40,9 @@ export type StoryRule = {
   clear?(state: FallingState, position: Position, usingTool: boolean, opponent: boolean): StoryClear;
   select?(state: FallingState, position: Position): boolean;
   readonly selection?: Position;
-  planClear?(state: FallingState, position: Position, preview?: boolean): { removed: Position[]; arrows?: TileMotion[] };
+  planClear?(state: FallingState, position: Position, preview?: boolean): {
+    removed: Position[]; arrows?: TileMotion[]; held?: Position & { tile: number };
+  };
   canPlay?(state: FallingState, toolCharges: number): boolean;
   beforeOpponentTurn?(state: FallingState): RuleEffects | void;
   opponentMove?(state: FallingState): Position | undefined;
@@ -49,6 +51,7 @@ export type StoryRule = {
   afterRow?(state: FallingState, result: ReturnType<typeof addFallingRow>): RuleEffects | void;
   afterOverflow?(result: ReturnType<typeof recoverOverflow>): void;
   afterReveal?(state: FallingState): Position[];
+  afterRevealSettled?(motions: TileMotion[]): void;
 };
 
 export type StoryRuleFactory = (state: FallingState, helpers: {

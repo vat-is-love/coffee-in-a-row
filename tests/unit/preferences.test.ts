@@ -142,6 +142,12 @@ test('level milestones unlock a fourth star without completing the level and per
   expect(prefs.awardSpeed(prefs.getStoryAwards('bonus-story', 0), 3)).toBe('thoughtful');
   prefs.saveStoryCheckpoint('bonus-story', 1, { second: true, third: false });
   expect(prefs.getStoryAwards('bonus-story', 0)).toMatchObject({ normal: 3, thoughtful: 8, milestones: 15 });
+  prefs.saveStoryMilestones('bonus-story', 1, 1, 3, 'normal');
+  prefs.saveStoryMilestones('bonus-story', 1, 4, 12, 'normal');
+  expect(prefs.getStoryAwards('bonus-story', 1).milestones).toBe(4);
+  expect(prefs.awardSpeed(prefs.getStoryAwards('bonus-story', 1), 3)).toBeUndefined();
+  prefs.saveStoryMilestones('bonus-story', 1, 8, 12, 'normal');
+  expect(prefs.awardSpeed(prefs.getStoryAwards('bonus-story', 1), 3)).toBe('normal');
   prefs.resetStoryProgress('bonus-story');
   expect(prefs.getStoryAwards('bonus-story', 0)).toEqual({ normal: 0 });
 });
