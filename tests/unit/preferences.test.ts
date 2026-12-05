@@ -122,3 +122,26 @@ test('three stars can remain gold until a blue-third award and later wins keep t
   prefs = await import('../../src/ui/preferences');
   expect(prefs.getStoryAwards('story-large', 0).normal).toBe(23);
 });
+
+test('level milestones unlock a fourth star without completing the level and persist until reset', async () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value)
+  });
+  vi.stubGlobal('document', { documentElement: { lang: '' } });
+  let prefs = await import('../../src/ui/preferences');
+  prefs.saveStoryMilestones('bonus-story', 0, 1, 15, 'normal');
+  prefs.saveStoryMilestones('bonus-story', 0, 4, 15, 'normal');
+  vi.resetModules();
+  prefs = await import('../../src/ui/preferences');
+  expect(prefs.getStoryAwards('bonus-story', 0).milestones).toBe(5);
+  expect(prefs.awardSpeed(prefs.getStoryAwards('bonus-story', 0), 3)).toBeUndefined();
+  prefs.saveStoryMilestones('bonus-story', 0, 10, 15, 'thoughtful');
+  expect(prefs.getStoryCheckpoint('bonus-story')).toBe(0);
+  expect(prefs.awardSpeed(prefs.getStoryAwards('bonus-story', 0), 3)).toBe('thoughtful');
+  prefs.saveStoryCheckpoint('bonus-story', 1, { second: true, third: false });
+  expect(prefs.getStoryAwards('bonus-story', 0)).toMatchObject({ normal: 3, thoughtful: 8, milestones: 15 });
+  prefs.resetStoryProgress('bonus-story');
+  expect(prefs.getStoryAwards('bonus-story', 0)).toEqual({ normal: 0 });
+});

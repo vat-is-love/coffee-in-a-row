@@ -46,6 +46,7 @@ jobs:
         run: |
           node --test .private-levels/tests/*.test.mjs
           node_modules/.bin/vite-node --script .private-levels/tests/check-clear-board-puzzles.ts
+          node_modules/.bin/vite-node --script .private-levels/tests/check-wittersham-finale.ts
       - name: Set application version for this build
         run: node scripts/set-ci-version.mjs
       - run: npm run build

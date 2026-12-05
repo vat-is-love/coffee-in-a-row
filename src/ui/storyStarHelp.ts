@@ -4,7 +4,7 @@ import { awardSpeed, getPreferences, getStoryAwards, t } from './preferences';
 
 export function revealedFourthStar(mode: StoryMode, index: number, stage: ReturnType<typeof loadStory>['stages'][number]): string | undefined {
   if (awardSpeed(getStoryAwards(mode, index), 3)) {
-    return (stage.victory?.fourthStar ?? stage.fourthStar?.hint)?.[getPreferences().language];
+    return (stage.victory?.fourthStar ?? stage.fourthStar?.hint ?? stage.milestoneStar?.hint)?.[getPreferences().language];
   }
 }
 

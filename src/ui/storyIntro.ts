@@ -3,7 +3,7 @@ import { getStoryConfig, type loadStory, type StoryMode } from '../game/levels/s
 import type { Textures } from 'phaser';
 import { getPreferences, getStoryCheckpoint, t } from './preferences';
 import { showStoryResult } from './storyResult';
-import { normalPuzzleTier, puzzleTiers } from '../game/logic/puzzleGeneration';
+import { hardPuzzleTier, normalPuzzleTier, puzzleTiers } from '../game/logic/puzzleGeneration';
 import { prepareStoryPuzzle, puzzleAwardRules, puzzleDifficultyName } from './storyPuzzle';
 import { revealedFourthStar, storyChallengeHint } from './storyStarHelp';
 
@@ -129,8 +129,8 @@ export function showStoryIntro(
 ): () => void {
   const withoutLives = getStoryConfig(mode)?.withoutLives === true || getPreferences().storyWithoutLives;
   const details = storyLevelDetails(mode, levelIndex, stage, textures, withoutLives);
-  const puzzle = stage.clearBoardSeeds && prepareStoryPuzzle(stage.level, stage.clearBoardSeeds);
-  if (puzzle) {
+  const puzzle = prepareStoryPuzzle(stage.level, stage.clearBoardSeeds);
+  if (puzzle && stage.clearBoardSeeds) {
     const label = document.createElement('label');
     label.className = 'preference-option puzzle-difficulty';
     label.textContent = t('Difficulty');
@@ -140,8 +140,8 @@ export function showStoryIntro(
     select.addEventListener('change', () => puzzle.select(puzzleTiers[select.selectedIndex]));
     label.append(select);
     details.firstElementChild?.after(label);
-    puzzle.select(normalPuzzleTier);
   }
+  puzzle?.select(stage.clearBoardSeeds ? normalPuzzleTier : hardPuzzleTier);
   const close = showStoryResult(`${t('Level')} ${levelIndex + 1}`, t(mapScreen || puzzle ? 'Start level' : 'Next'),
     () => puzzle ? puzzle.start(start) : start(), {
       details,

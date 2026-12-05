@@ -34,5 +34,5 @@ declare module '@game/levels/clear-board-puzzles.mjs' {
   export function puzzleFromSeed(level: Level, tier: number, seed: number,
     engine: Pick<Engine, 'createFalling'> & { SeededRNG: typeof import('./game/logic/rng').SeededRNG }): State;
   export function certifyPuzzle(state: State, level: Level, tier: number,
-    engine: Pick<Engine, 'clearAt' | 'findGroup'>, limit?: number): Position[] | null;
+    engine: Pick<Engine, 'clearAt' | 'findGroup'>, limit?: number, finalColor?: number): Position[] | null;
 }

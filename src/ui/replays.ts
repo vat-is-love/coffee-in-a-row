@@ -27,6 +27,7 @@ export type GameReplay = {
   durationMs?: number;
   ending?: number;
   endingStar?: true;
+  milestoneStar?: true;
 };
 export type ReplayOptions = { replay: GameReplay };
 type SavedReplay = { replay: GameReplay; received: boolean };
@@ -76,7 +77,8 @@ export function parseReplay(raw: string): GameReplay {
   const classic = replay.campaign === 'classic';
   const story = ['story-large', 'shady-souls', 'bonus-story'].includes(replay.campaign);
   if ((replay.ending !== undefined && (!story || replay.outcome !== 'won' || !uint(replay.ending, 255))) ||
-      (replay.endingStar !== undefined && (replay.endingStar !== true || replay.ending === undefined))) {
+      (replay.endingStar !== undefined && (replay.endingStar !== true || replay.ending === undefined)) ||
+      (replay.milestoneStar !== undefined && (!story || replay.outcome !== 'won' || replay.milestoneStar !== true))) {
     throw new Error('Invalid replay ending');
   }
   if (classic && (replay.outcome !== 'won' || !uint(replay.durationMs!, 0xffffffff))) throw new Error('Invalid classic result');
@@ -88,9 +90,9 @@ export function parseReplay(raw: string): GameReplay {
     previous = turn[0];
   }
   if (classic && replay.durationMs! < previous) throw new Error('Invalid classic duration');
-  const { version, campaign, level, revision, seed, speed, withoutLives, turns, outcome, end, durationMs, ending, endingStar } = replay;
+  const { version, campaign, level, revision, seed, speed, withoutLives, turns, outcome, end, durationMs, ending, endingStar, milestoneStar } = replay;
   return { version, campaign, level, revision, seed, speed, withoutLives, turns, outcome, end, ...(classic ? { durationMs } : {}),
-    ...(ending === undefined ? {} : { ending, endingStar }) };
+    ...(ending === undefined ? {} : { ending, endingStar }), ...(milestoneStar ? { milestoneStar } : {}) };
 }
 
 export async function replayFromHash(hash: string): Promise<GameReplay> {

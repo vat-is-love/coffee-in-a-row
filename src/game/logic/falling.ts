@@ -35,6 +35,7 @@ export type FallingLevel = {
   lossCondition: { type: string };
   refillAfterRemoval?: boolean;
   clearBoardGroups?: number;
+  clearBoardLastGroup?: { color: number; count: number; spacing: number; seeds: number[] };
   delivery?: ItemSchedule | ClearSchedule;
   deliveryLimit?: number;
   recruitOnClear?: boolean;
@@ -343,21 +344,23 @@ export function recoverOverflow(state: FallingState) {
 }
 
 /** Check overflow before mutating anything; the incoming row covers the full board width. */
-export function addFallingRow(state: FallingState, description: FallingLevel = fallingLevel): {
+export function addFallingRow(state: FallingState, description: FallingLevel = fallingLevel, partial = false): {
   state: FallingState; added: Position[]; overflow: boolean; motions: TileMotion[]; deliveries: TileMotion[];
   buff?: Position & { tile: number };
 } {
   if (description.clearBoardGroups !== undefined) return { state, added: [], overflow: false, motions: [], deliveries: [] };
-  if (state.grid[0].some(color => color >= 0)) return { state, added: [], overflow: true, motions: [], deliveries: [] };
+  if (!partial && state.grid[0].some(color => color >= 0)) return { state, added: [], overflow: true, motions: [], deliveries: [] };
   const { board, buffs } = description;
   const grid = state.grid.map(row => [...row]);
   const added: Position[] = [];
   for (let col = 0; col < board.cols; col++) {
     let row = board.rows - 1;
     while (row >= 0 && grid[row][col] >= 0) row--;
+    if (row < 0) continue;
     grid[row][col] = state.nextRow[col];
     added.push({ row, col });
   }
+  if (!added.length) return { state, added, overflow: false, motions: [], deliveries: [] };
   const rng = new SeededRNG(state.seed);
   const rowsAdded = state.rowsAdded + 1;
   let buff: (Position & { tile: number }) | undefined;

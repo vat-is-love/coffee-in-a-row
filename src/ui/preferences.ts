@@ -11,7 +11,7 @@ export function isGameSpeed(value: unknown): value is GameSpeed {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(gameSpeeds, value);
 }
 export const speedMarks = { normal: '', thoughtful: 'T', meditative: 'M' } as const;
-export type Awards = Partial<Record<GameSpeed, number>> & { first?: (GameSpeed | null)[]; endings?: number[] };
+export type Awards = Partial<Record<GameSpeed, number>> & { first?: (GameSpeed | null)[]; endings?: number[]; milestones?: number };
 const awardSpeeds = Object.keys(gameSpeeds) as GameSpeed[];
 export function awardSpeed(awards: Awards, star: number): GameSpeed | undefined {
   return awards.first?.[star] ?? awardSpeeds.find(speed => ((awards[speed] ?? 0) & (1 << star)) !== 0);
@@ -93,6 +93,19 @@ export function getStoryAwards(mode: StoryMode, index: number): Awards {
   return campaignAwards(mode)[index] ?? {
     normal: getStoryStars(mode, index).reduce((mask, earned, star) => mask | (Number(earned) << star), Number(hasBlueThirdStar(mode, index)) << 4)
   };
+}
+
+export function saveStoryMilestones(mode: StoryMode, index: number, mask: number, required: number, speed: GameSpeed): void {
+  const awards = getStoryAwards(mode, index);
+  const previous = awards.milestones ?? 0;
+  const milestones = previous | (mask & required);
+  if (milestones !== previous) {
+    const earned = milestones === required ? 1 << 3 : 0;
+    const first = [0, 1, 2, 3].map(star => awardSpeed(awards, star) ?? (earned & (1 << star) ? speed : null));
+    pendingAwards[mode] = { ...campaignAwards(mode),
+      [index]: { ...awards, milestones, [speed]: (awards[speed] ?? 0) | earned, first } };
+    persistPreferences(true);
+  }
 }
 
 export function saveStoryCheckpoint(
@@ -431,6 +444,7 @@ const russian: Record<string, string> = {
   "Board full": "Поле заполнено",
   "Board full · Restart to try again": "Поле заполнено · Начните заново",
   "Settling…": "Фишки перемещаются…",
+  "Choose which way to send the rider": "Выберите направление для всадника",
   "Nearly full! Clear space for the next row": "Поле почти заполнено! Освободите место",
   "Tap groups of 2+ · Empty columns move to center": "Группы от 2 фишек · Столбцы сдвигаются к центру",
   "Tap groups of 2+": "Нажимайте на группы от двух фишек",

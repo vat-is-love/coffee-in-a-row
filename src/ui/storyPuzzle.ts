@@ -6,7 +6,7 @@ import { getPreferences, t } from './preferences';
 
 const puzzleDifficultyNames = ['Easy', 'Normal', 'Hard', 'Very hard'] as const;
 const launchWaitMs = 250;
-const lastPuzzleSeeds = new WeakMap<number[][], Partial<Record<PuzzleTier, number>>>();
+const lastPuzzleSeeds = new WeakMap<number[][] | number[], Partial<Record<PuzzleTier, number>>>();
 
 export function puzzleDifficultyName(tier: PuzzleTier): string {
   const name = puzzleDifficultyNames[tier];
@@ -47,17 +47,20 @@ function loadingBoard({ rows, cols }: FallingLevel['board']): () => void {
   return () => dialog.remove();
 }
 
-export function prepareStoryPuzzle(level: FallingLevel, seeds: number[][], previous?: number) {
+export function prepareStoryPuzzle(level: FallingLevel, seeds?: number[][], previous?: number) {
+  const fixedSeeds = level.clearBoardLastGroup?.seeds;
+  const key = seeds ?? fixedSeeds;
+  if (!key) return;
   let worker: Worker | undefined;
   let ready: number | undefined;
   let complete: ((seed: number) => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closeLoading: (() => void) | undefined;
   let tier: PuzzleTier = normalPuzzleTier;
-  const lastSeeds = lastPuzzleSeeds.get(seeds) ?? {};
-  lastPuzzleSeeds.set(seeds, lastSeeds);
+  const lastSeeds = lastPuzzleSeeds.get(key) ?? {};
+  lastPuzzleSeeds.set(key, lastSeeds);
   const lastSeed = () => previous !== undefined && puzzleTier(previous) === tier ? previous : lastSeeds[tier];
-  const backup = () => sparePuzzleSeed(level, seeds[tier], lastSeed());
+  const backup = () => sparePuzzleSeed(level, seeds?.[tier] ?? fixedSeeds!, lastSeed());
 
   function cancel() {
     worker?.terminate();
@@ -104,7 +107,7 @@ export function prepareStoryPuzzle(level: FallingLevel, seeds: number[][], previ
       launch(ready ?? backup());
       return;
     }
-    const deadline = performance.now() + launchWaitMs;
+    const deadline = performance.now() + (fixedSeeds ? 3000 : launchWaitMs);
     closeLoading = loadingBoard(level.board);
     complete = seed => launch(performance.now() <= deadline ? seed : backup());
     timer = setTimeout(() => launch(backup()), Math.max(0, deadline - performance.now()));
