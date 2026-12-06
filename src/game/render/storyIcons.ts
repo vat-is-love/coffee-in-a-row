@@ -1,11 +1,13 @@
 import type { Textures } from 'phaser';
+import type { StoryTileImage } from '../levels/story';
 import type { StoryIcon } from '../levels/storyGoal';
 
 const roundedSquare = 'M19 7 H45 A12 12 0 0 1 57 19 V45 A12 12 0 0 1 45 57 H19 A12 12 0 0 1 7 45 V19 A12 12 0 0 1 19 7 Z';
 
 const tileImages = new Map<string, HTMLImageElement>();
 
-export async function prepareStoryTileImages(sources: string[]): Promise<void> {
+export async function prepareStoryTileImages(images: StoryTileImage[]): Promise<void> {
+  const sources = images.flatMap(image => typeof image === 'string' ? [image] : [image.desktop, image.mobile]);
   await Promise.all([...new Set(sources)].map(async source => {
     if (tileImages.has(source)) return;
     const image = new Image();

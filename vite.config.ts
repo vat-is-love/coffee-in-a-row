@@ -17,16 +17,28 @@ function encryptBonusStory(source: string, code: string): Buffer {
     return readFileSync(path.resolve(path.dirname(source), file), 'utf8');
   });
   const images = new Map<string, string>();
+  const directory = path.dirname(source);
+  const readImage = (file: string) => {
+    const cached = images.get(file);
+    if (cached) return cached;
+    const data = readFileSync(path.resolve(directory, file)).toString('base64');
+    const image = `data:image/webp;base64,${data}`;
+    images.set(file, image);
+    return image;
+  };
+  const packageImage = (file: unknown) => {
+    if (typeof file !== 'string' || !/^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.webp$/.test(file)) {
+      throw Error(`Invalid story image: ${file}`);
+    }
+    const desktop = readImage(file);
+    const mobileFile = file.replace(/^icons\/game_size\//, 'icons/mobile_size/');
+    return mobileFile !== file && existsSync(path.resolve(directory, mobileFile))
+      ? { desktop, mobile: readImage(mobileFile) }
+      : desktop;
+  };
   for (const level of story.levels) {
-    level.tileImages = level.tileImages?.map(file => {
-      if (!/^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.webp$/.test(file)) throw Error(`Invalid story tile image: ${file}`);
-      const cached = images.get(file);
-      if (cached) return cached;
-      const data = readFileSync(path.resolve(path.dirname(source), file)).toString('base64');
-      const image = `data:image/webp;base64,${data}`;
-      images.set(file, image);
-      return image;
-    });
+    level.tileImages = level.tileImages?.map(packageImage);
+    if (level.columnTargetImage !== undefined) level.columnTargetImage = packageImage(level.columnTargetImage);
   }
   if (story.levels.some(level => level.rule) && !existsSync(rules)) throw Error('Missing restricted campaign rules.');
   const payload = existsSync(rules) || levels.length

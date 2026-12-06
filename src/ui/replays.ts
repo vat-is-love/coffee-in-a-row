@@ -43,8 +43,11 @@ export function replayFingerprint(value: unknown): string {
 
 export function replayRevision(config: StoryConfig, level: number): string {
   const stage = config.levels[level];
-  const revisionStage = stage?.tileImages ? { ...stage } : stage;
-  if (revisionStage?.tileImages) delete revisionStage.tileImages;
+  const revisionStage = stage?.tileImages || stage?.columnTargetImage ? { ...stage } : stage;
+  if (revisionStage !== stage && revisionStage) {
+    delete revisionStage.tileImages;
+    delete revisionStage.columnTargetImage;
+  }
   return replayFingerprint([revisionStage, config.thirdStar, config.withoutLives, config.levelReplayRevisions?.[level] ?? config.replayRevision]);
 }
 

@@ -6,7 +6,7 @@ import { createStoryLives, renderStoryLives, rowsPerLife, storyLives } from '../
 import { awardSpeed, gameSpeeds, getPreferences, getStoryAwards, saveStoryCheckpoint, saveStoryMilestones, t, vibrate } from '../../ui/preferences';
 import { Scene, GameObjects, Input, type Textures } from 'phaser';
 import { fallingLevel, isStaticBoard, createFalling, clearAt, ensureGroup, findGroup, findRemoval, addFallingRow, recoverOverflow, releaseHeldTile, rowInterval, ROW_CLEAR_ITEM, COLUMN_CLEAR_ITEM, BOMB_ITEM, STORY_ITEM, RECRUIT_TILE, BUFF_TILES, turnDuration, type FallingLevel, type FallingState } from '../logic/falling';
-import { getStoryConfig, isStoryMode, loadStory, storyTitle, victoryEndingStars, type StoryChallenge, type StoryChallengeEvent, type StoryMode } from '../levels/story';
+import { getStoryConfig, isStoryMode, loadStory, storyTitle, victoryEndingStars, type StoryChallenge, type StoryChallengeEvent, type StoryMode, type StoryTileImage } from '../levels/story';
 import type { Position } from '../logic/types';
 import { showFallingLeaderboard } from '../../ui/fallingLeaderboard';
 import { showStoryIntro } from '../../ui/storyIntro';
@@ -104,7 +104,8 @@ export class FallingScene extends Scene {
   private toolIcon?: GameObjects.Image;
   private toolCounter?: GameObjects.Text;
   private goalOverlay?: GameObjects.Graphics;
-  private columnTargets = new Map<number, GameObjects.Text>();
+  private columnTargets = new Map<number, GameObjects.Text | GameObjects.Image>();
+  private columnTargetTexture?: Textures.CanvasTexture;
   private tileHealthOverlay?: GameObjects.Graphics;
   private tileMarkerOverlay?: GameObjects.Graphics;
   private markedTiles: TileView[] = [];
@@ -263,6 +264,8 @@ export class FallingScene extends Scene {
       this.nextFixedPuzzle = undefined;
       for (const texture of this.storyIcons.values()) this.textures.remove(texture);
       this.storyIcons.clear();
+      if (this.columnTargetTexture) this.textures.remove(this.columnTargetTexture);
+      this.columnTargetTexture = undefined;
       this.input.off('pointerup', this.click, this);
       this.input.off('pointermove', this.hover, this);
       this.input.keyboard?.off('keydown', this.keyDown, this);
@@ -537,6 +540,11 @@ export class FallingScene extends Scene {
 
   private createStoryIcons(): void {
     const stage = this.storyStage;
+    const smallScreen = Math.min(this.scale.width, this.scale.height) <= 600;
+    const createImage = (key: string, image: StoryTileImage) => {
+      const source = typeof image === 'string' ? image : smallScreen ? image.mobile : image.desktop;
+      return createStoryTileTexture(this.textures, key, source);
+    };
     const add = (icon: StoryIcon | undefined, index: number) => {
       if (!icon) return;
       const texture = this.textures.createCanvas(`stage-icon-${index}`, 64, 64)!;
@@ -545,9 +553,10 @@ export class FallingScene extends Scene {
     };
     if (stage?.tileImages) {
       stage.tileImages.forEach((image, index) => {
-        this.storyIcons.set(index, createStoryTileTexture(this.textures, `stage-icon-${index}`, image));
+        this.storyIcons.set(index, createImage(`stage-icon-${index}`, image));
       });
     } else stage?.icons?.forEach(add);
+    if (stage?.columnTargetImage) this.columnTargetTexture = createImage('stage-column-target', stage.columnTargetImage);
     for (const [index, icon] of Object.entries(stage?.extraIcons ?? {})) add(icon, Number(index));
     add(stage?.footerIcon, -2);
     add(this.stageTool?.icon, -3);
@@ -565,8 +574,13 @@ export class FallingScene extends Scene {
     this.goalOverlay = this.add.graphics();
     this.boardContainer.add(this.goalOverlay);
     if (config?.kind === 'columns') {
+      const texture = this.columnTargetTexture;
       for (const col of config.columns) {
-        const target = this.add.text(col * 64 + 32, this.columnTargetY, config.glyph, { fontSize: '30px' }).setOrigin(0.5);
+        const x = col * 64 + 32;
+        const y = this.columnTargetY;
+        const target = texture
+          ? this.add.image(x, y, texture.key).setScale(36 / Math.max(texture.width, texture.height))
+          : this.add.text(x, y, config.glyph, { fontSize: '30px' }).setOrigin(0.5);
         this.columnTargets.set(col, target);
         this.boardContainer.add(target);
       }

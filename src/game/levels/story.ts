@@ -36,6 +36,17 @@ export type StoryChallenge = {
   qualifies(grid: StoryGrid, progress: number): boolean;
 };
 export type StoryMessages = Record<typeof messageKeys[number], string> & { description?: string };
+export type StoryTileImage = string | { desktop: string; mobile: string };
+
+function validTileImageSource(source: unknown): boolean {
+  return typeof source === 'string' && /^data:image\/webp;base64,[a-z0-9+/]+=*$/i.test(source);
+}
+
+function validTileImage(image: StoryTileImage): boolean {
+  return typeof image === 'string' ? validTileImageSource(image) :
+    !!image && validTileImageSource(image.desktop) && validTileImageSource(image.mobile);
+}
+
 export type StoryBriefing = {
   en: string;
   ru: string;
@@ -88,7 +99,8 @@ export type StoryConfig = {
     secondaryProgressLabel?: StoryText;
     noLivesGoalText?: StoryText;
     icons?: StoryIcon[];
-    tileImages?: string[];
+    tileImages?: StoryTileImage[];
+    columnTargetImage?: StoryTileImage;
     deliveryIcon?: StoryIcon;
     rule?: string;
     extraIcons?: Record<number, StoryIcon>;
@@ -144,7 +156,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
   }
   const stages = levels.map(({ board, tileTypes, numberLabel, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, staticBoard, clearBoardGroups, clearBoardSeeds, clearBoardLastGroup,
     delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar,
-    rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText, tileImages,
+    rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText, tileImages, columnTargetImage,
     singleStar, firstStarText, secondStarText, blueStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar }, index) => {
     if (numberLabel !== undefined && (typeof numberLabel !== 'string' || !/^\d+(?:\.\d+)?$/.test(numberLabel))) {
       throw new RangeError('Invalid Story level number');
@@ -164,8 +176,9 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
     }
     if ((icons !== undefined && (!Array.isArray(icons) || icons.length !== tileTypes || !icons.every(validStoryIcon))) ||
         (deliveryIcon !== undefined && (!delivery || !validStoryIcon(deliveryIcon))) ||
+        (columnTargetImage !== undefined && (goal?.kind !== 'columns' || !validTileImage(columnTargetImage))) ||
         (tileImages !== undefined && (!Array.isArray(tileImages) || tileImages.length !== tileTypes ||
-          !tileImages.every(image => typeof image === 'string' && /^data:image\/webp;base64,[a-z0-9+/]+=*$/i.test(image))))) {
+          !tileImages.every(validTileImage)))) {
       throw new RangeError('Invalid Story icons');
     }
     if (clearBoardSeeds !== undefined && (!clearBoard || !Array.isArray(clearBoardSeeds) || clearBoardSeeds.length !== 4 ||
@@ -238,7 +251,7 @@ export function loadStory({ levels, messages, thirdStar, withoutLives = false, r
     const challenge: StoryChallenge | undefined = ruleStar
       ? { hint: ruleStar, qualifies: (_grid, progress) => progress === 0 }
       : challengeById(stageChallenge ?? thirdStar);
-    return { level, numberLabel: storyLevelNumber({ numberLabel }, index), clearBoardSeeds, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, deliveryIcon,
+    return { level, numberLabel: storyLevelNumber({ numberLabel }, index), clearBoardSeeds, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, columnTargetImage, deliveryIcon,
       createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar,
       singleStar, firstStarText, secondStarText, blueStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar };
   });
