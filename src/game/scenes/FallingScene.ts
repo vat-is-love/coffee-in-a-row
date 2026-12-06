@@ -161,6 +161,7 @@ export class FallingScene extends Scene {
     try {
       const config = isStoryMode(mode) ? getStoryConfig(mode) : undefined;
       this.story = config ? loadStory(config) : undefined;
+      if (config?.backgroundColor) this.cameras.main.setBackgroundColor(config.backgroundColor);
       this.levelIndex = levelIndex;
       this.level = this.storyStage?.level ?? fallingLevel;
       const puzzleSeeds = this.storyStage?.clearBoardSeeds;
@@ -657,7 +658,9 @@ export class FallingScene extends Scene {
     if (this.stageTool) {
       const x = this.boardWidth / 2;
       this.toolIcon = this.add.image(x - 26, y, this.tileTexture(-3)).setDisplaySize(64, 64);
-      this.toolCounter = this.add.text(x + 13, y, '', { fontSize: '25px', color: '#f5f0e8' }).setOrigin(0, 0.5);
+      this.toolCounter = this.add.text(x + 13, y, '', {
+        fontSize: '25px', color: this.cameras.main.transparent ? '#f5f0e8' : '#16213e'
+      }).setOrigin(0, 0.5);
       const button = this.add.zone(x, y, 136, 64).setInteractive({ useHandCursor: true });
       button.on('pointerup', () => this.toggleTool());
       this.boardContainer.add([this.toolIcon, this.toolCounter, button]);

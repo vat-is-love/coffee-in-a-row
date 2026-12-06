@@ -38,11 +38,13 @@ test('a promo code unlocks a hidden story and survives a reload', { tag: ['@pref
   await expect(page.getByRole('heading', { name: 'Coffee Match' })).toBeVisible();
   expect(downloads).toHaveLength(2);
   await openStoryMap(page, hiddenStory);
+  await expect(page.locator('.menu-screen')).toHaveCSS('background-color', 'rgb(208, 229, 250)');
   const firstLevel = page.getByRole('button', { name: 'Level 1', exact: true });
   await expect(firstLevel).toHaveAttribute('aria-description', 'Stars 0/3');
   await firstLevel.click();
   await beginStoryLevel(page, 1);
   expect(await page.evaluate("window.__GAME__.registry.get('gameMode')")).toBe('bonus-story');
+  expect(await page.evaluate(`window.__GAME__.scene.getScene('FallingScene').cameras.main.backgroundColor.color`)).toBe(0xd0e5fa);
   expect(downloads).toEqual(['', '', '']);
 });
 

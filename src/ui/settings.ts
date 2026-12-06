@@ -66,8 +66,9 @@ export function installSettings(game: Game): void {
     showGame(mode, levelIndex, undefined, puzzleSeed);
   }
 
-  function showScreen(title: string, back?: () => void): void {
+  function showScreen(title: string, back?: () => void, backgroundColor?: string): void {
     backFromScreen = back;
+    screen.style.background = backgroundColor ?? '';
     screen.inert = screen.hidden = false;
     host.inert = true;
     screen.scrollTop = 0;
@@ -75,6 +76,7 @@ export function installSettings(game: Game): void {
     if (back) addButton(t('Back'), back, panel, 'menu-back');
     const heading = document.createElement('h1');
     heading.textContent = title;
+    if (backgroundColor) heading.style.color = 'var(--color-bg-secondary)';
     heading.tabIndex = -1;
     panel.append(heading);
     heading.focus();
@@ -260,7 +262,7 @@ export function installSettings(game: Game): void {
   function storyMap(mode: StoryMode): void {
     const config = getStoryConfig(mode);
     if (!config) return;
-    showScreen(storyTitle(mode, getPreferences().language), storyMenu);
+    showScreen(storyTitle(mode, getPreferences().language), storyMenu, config.backgroundColor);
     const count = config.levels.length;
     const completed = getStoryCheckpoint(mode);
     const map = document.createElement('div');

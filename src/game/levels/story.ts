@@ -66,6 +66,7 @@ export function victoryEndingStars(victory: StoryVictory, endings: readonly numb
 }
 export type StoryConfig = {
   messages: Record<'en' | 'ru', StoryMessages>;
+  backgroundColor?: string;
   thirdStar?: string;
   withoutLives?: boolean;
   rules?: Record<string, StoryRuleFactory>;
@@ -146,8 +147,11 @@ export function storyLevelNumber(level: { numberLabel?: string } | undefined, in
   return level?.numberLabel ?? String(index + 1);
 }
 
-export function loadStory({ levels, messages, thirdStar, withoutLives = false, rules, challenges }: StoryConfig) {
+export function loadStory({ levels, messages, backgroundColor, thirdStar, withoutLives = false, rules, challenges }: StoryConfig) {
   if (!Array.isArray(levels) || !levels.length) throw new RangeError('Story must contain at least one level');
+  if (backgroundColor !== undefined && (typeof backgroundColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(backgroundColor))) {
+    throw new RangeError('Invalid Story background color');
+  }
   for (const language of ['en', 'ru'] as const) {
     if (messageKeys.some(key => {
       const message = messages?.[language]?.[key];

@@ -1,4 +1,5 @@
 {
+  "backgroundColor": "#d0e5fa",
   "messages": {
     "en": { "title": "Promo test campaign", "levelComplete": "Stage cleared", "victory": "Story cleared" },
     "ru": { "title": "Тестовая промокампания", "levelComplete": "Этап пройден", "victory": "История пройдена" }
