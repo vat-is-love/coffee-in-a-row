@@ -104,7 +104,7 @@ test('packaged tile images use the small-screen variant and fall back to desktop
   expect(tileSizes).toEqual([[sourceSize, sourceSize, 64, 64], [64, 64, 64, 64]]);
   const targets = await page.evaluate(`Array.from(window.__GAME__.scene.getScene('FallingScene').columnTargets.values(),
     target => [target.texture.key, target.width, target.displayWidth, target.visible])`);
-  expect(targets).toEqual(Array(2).fill(['stage-column-target', sourceSize, 36, true]));
+  expect(targets).toEqual(Array(2).fill(['stage-column-target', sourceSize, 52, true]));
 });
 
 test('resetting an unlocked campaign clears only its progress and stars', { tag: '@story' }, async ({ page }) => {
@@ -205,6 +205,7 @@ test('story stages mark critical targets, award stars, schedule items, and recru
   await page.evaluate(`
     const stage = ${scene};
     const overlay = stage.goalOverlay;
+    stage.healthOutlines = new Map();
     const lineStyle = overlay.lineStyle.bind(overlay);
     overlay.lineStyle = (width, color, alpha) => {
       stage.lastHealthStroke = [width, color];
@@ -212,10 +213,12 @@ test('story stages mark critical targets, award stars, schedule items, and recru
     };
     const strokeRoundedRect = overlay.strokeRoundedRect.bind(overlay);
     overlay.strokeRoundedRect = (x, y, width, height, radius) => {
-      stage.lastHealthOutline = [x, y - stage.columnTargetY, width, height, radius];
+      stage.healthOutlines.set(x, [...stage.lastHealthStroke, y - stage.columnTargetY, width, height, radius]);
       return strokeRoundedRect(x, y, width, height, radius);
     };
+    stage.drawGoalOverlay();
   `);
+  expect(await page.evaluate(`${scene}.healthOutlines.get(74)`)).toEqual([2, 0x000000, 30, 44, 5, 2.5]);
   const clearTargetGroup = async (bottom: number[][], col: number) => {
     await page.evaluate(`
       ${scene}.state.grid = [[0,1,2,0],[1,2,1,2],...${JSON.stringify(bottom)}];
@@ -227,8 +230,7 @@ test('story stages mark critical targets, award stars, schedule items, and recru
   const strikeFirst = [[0, 1, 2, 1], [0, 0, 1, 2]];
   await clearTargetGroup(strikeFirst, 1);
   await page.waitForFunction(`${scene}.goal.health.get(1) === 1 && !${scene}.isProcessing`);
-  expect(await page.evaluate(`[${scene}.lastHealthStroke, ${scene}.lastHealthOutline]`))
-    .toEqual([[2, 0xff525d], [74, 18, 44, 5, 2.5]]);
+  expect(await page.evaluate(`${scene}.healthOutlines.get(74)`)).toEqual([2, 0xff525d, 30, 44, 5, 2.5]);
   await clearTargetGroup([[0, 1, 0, 1], [2, 1, 0, 2]], 2);
   await page.waitForFunction(`${scene}.goal.health.get(2) === 0 && !${scene}.isProcessing`);
   expect(await page.evaluate(`${scene}.columnTargets.get(2).visible`)).toBe(false);

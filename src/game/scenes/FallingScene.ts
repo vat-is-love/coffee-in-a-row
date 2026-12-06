@@ -28,9 +28,14 @@ import { prepareStoryPuzzle, puzzleAwardRules } from '../../ui/storyPuzzle';
 
 type TileView = Position & { sprite: GameObjects.Image };
 const previewHoldMs = 150;
+const columnTargetImageSize = 52;
 const maxLifeCharge = storyLives * rowsPerLife;
 const powerUps = new Map((Object.keys(BUFF_TILES) as (keyof typeof BUFF_TILES)[])
   .map(name => [BUFF_TILES[name], name] as const));
+
+function strokeHealthBar(graphics: GameObjects.Graphics, x: number, y: number, hp: number): void {
+  graphics.lineStyle(2, hp === 1 ? 0xff525d : 0x000000).strokeRoundedRect(x, y, 44, 5, 2.5);
+}
 
 export class FallingScene extends Scene {
   private state!: FallingState;
@@ -141,7 +146,10 @@ export class FallingScene extends Scene {
   }
   private get boardWidth() { return this.level.board.cols * 64; }
   private get boardHeight() { return this.level.board.rows * 64; }
-  private get columnTargetY() { return this.level.incomingRows.previewNextRow ? -116 : -42; }
+  private get columnTargetHealthY() { return this.level.incomingRows.previewNextRow ? -98 : -24; }
+  private get columnTargetY() {
+    return this.columnTargetHealthY - (this.columnTargetTexture ? columnTargetImageSize / 2 + 4 : 18);
+  }
 
   constructor() { super({ key: 'FallingScene' }); }
 
@@ -583,7 +591,7 @@ export class FallingScene extends Scene {
         const x = col * 64 + 32;
         const y = this.columnTargetY;
         const target = texture
-          ? this.add.image(x, y, texture.key).setScale(36 / Math.max(texture.width, texture.height))
+          ? this.add.image(x, y, texture.key).setScale(columnTargetImageSize / Math.max(texture.width, texture.height))
           : this.add.text(x, y, config.glyph, { fontSize: '30px' }).setOrigin(0.5);
         this.columnTargets.set(col, target);
         this.boardContainer.add(target);
@@ -613,13 +621,12 @@ export class FallingScene extends Scene {
         this.columnTargets.get(col)?.setVisible(hp > 0);
         if (!hp) continue;
         const x = col * 64 + 10;
-        const y = this.columnTargetY + 18;
-        if (hp === 1) {
-          overlay.lineStyle(2, 0xff525d).strokeRoundedRect(x, y, 44, 5, 2.5);
-        } else {
+        const y = this.columnTargetHealthY;
+        if (hp > 1) {
           overlay.fillStyle(0x4b2835).fillRoundedRect(x, y, 44, 5, 2);
           overlay.fillStyle(0x9cdf78).fillRoundedRect(x, y, 44 * hp / config.health, 5, 2);
         }
+        strokeHealthBar(overlay, x, y, hp);
       }
     } else if (config?.kind === 'uncover') {
       const { cols } = this.level.board;
@@ -641,6 +648,7 @@ export class FallingScene extends Scene {
       const y = row * 64 + 53;
       overlay.fillStyle(0x4b2835).fillRoundedRect(x, y, 44, 5, 2);
       if (hp > 0) overlay.fillStyle(hp === 1 ? 0xff525d : 0x9cdf78).fillRoundedRect(x, y, 44 * hp / maxHp, 5, 2);
+      strokeHealthBar(overlay, x, y, hp);
     }
   }
 
@@ -682,7 +690,8 @@ export class FallingScene extends Scene {
     const { boardWidth, boardHeight } = this;
     const { previewNextRow, allowEarlyDrop } = this.level.incomingRows;
     const available = Math.max(1, height - (this.playback ? 287 : 196));
-    const previewSpace = (previewNextRow ? 84 : 0) + (this.columnTargets.size ? 60 : 0);
+    const columnTargetSpace = this.columnTargets.size ? (this.columnTargetTexture ? 80 : 60) : 0;
+    const previewSpace = (previewNextRow ? 84 : 0) + columnTargetSpace;
     const footerSpace = this.stageTool || this.storyStage?.footerIcon ? 72 : 0;
     const contentHeight = boardHeight + 12 + previewSpace + footerSpace;
     const scale = Math.min(1.15, (width - 24) / (boardWidth + 24), available / contentHeight);
