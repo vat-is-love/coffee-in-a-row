@@ -2,6 +2,7 @@ import { keyActivates, keyDirection, moveBoardCursor } from '../../ui/keyboard';
 import { installPauseMask } from '../render/pauseMask';
 import { createBoardCursor, createBoardSurface, showBoardCursor } from '../render/boardSurface';
 import { createHud, openGameMenu } from '../render/hud';
+import { configureDisplayCamera } from '../render/display';
 import { createStoryLives, renderStoryLives, rowsPerLife, storyLives } from '../render/storyLives';
 import { awardSpeed, gameSpeeds, getPreferences, getStoryAwards, saveStoryCheckpoint, saveStoryMilestones, t, vibrate } from '../../ui/preferences';
 import { Scene, GameObjects, Input, type Textures } from 'phaser';
@@ -147,6 +148,7 @@ export class FallingScene extends Scene {
   create({ levelIndex = 0, skipBriefing = false, playback, groupCount, puzzleSeed }: {
     levelIndex?: number; skipBriefing?: boolean; playback?: ReplayOptions; groupCount?: number; puzzleSeed?: number;
   } = {}): void {
+    configureDisplayCamera(this);
     const mode: unknown = this.registry.get('gameMode');
     this.playback = playback;
     this.playbackIndex = this.playbackTime = 0;
@@ -541,7 +543,8 @@ export class FallingScene extends Scene {
 
   private createStoryIcons(): void {
     const stage = this.storyStage;
-    const smallScreen = Math.min(this.scale.width, this.scale.height) <= 600;
+    const { width, height } = this.scale.displaySize;
+    const smallScreen = Math.min(width, height) <= 600;
     const createImage = (key: string, image: StoryTileImage) => {
       const source = typeof image === 'string' ? image : smallScreen ? image.mobile : image.desktop;
       return createStoryTileTexture(this.textures, key, source);
@@ -675,7 +678,7 @@ export class FallingScene extends Scene {
   }
 
   private layout(): void {
-    const { width, height } = this.scale;
+    const { width, height } = this.scale.displaySize;
     const { boardWidth, boardHeight } = this;
     const { previewNextRow, allowEarlyDrop } = this.level.incomingRows;
     const available = Math.max(1, height - (this.playback ? 287 : 196));
@@ -847,21 +850,24 @@ export class FallingScene extends Scene {
     this.danger.fillTriangle(width + 18, y - 7, width + 18, y + 7, width + 5, y);
   }
 
-  private position(pointer: Input.Pointer): Position | null {
+  private position(x: number, y: number): Position | null {
     const { rows, cols } = this.level.board;
-    const col = Math.floor((pointer.x - this.boardContainer.x) / this.boardContainer.scaleX / 64);
-    const row = Math.floor((pointer.y - this.boardContainer.y) / this.boardContainer.scaleY / 64);
+    const col = Math.floor((x - this.boardContainer.x) / this.boardContainer.scaleX / 64);
+    const row = Math.floor((y - this.boardContainer.y) / this.boardContainer.scaleY / 64);
     return row >= 0 && row < rows && col >= 0 && col < cols ? { row, col } : null;
   }
 
   private click(pointer: Input.Pointer): void {
     if (this.playback) return;
-    const pos = this.position(pointer);
+    const x = pointer.x * this.scale.zoom;
+    const y = pointer.y * this.scale.zoom;
+    const pos = this.position(x, y);
     showBoardCursor(this.boardContainer, this.cursor, null);
     if (!pos) return;
-    const x = (pointer.x - this.boardContainer.x) / this.boardContainer.scaleX;
-    const y = (pointer.y - this.boardContainer.y) / this.boardContainer.scaleY;
-    this.requestRemoval(pos, x, y);
+    this.requestRemoval(pos,
+      (x - this.boardContainer.x) / this.boardContainer.scaleX,
+      (y - this.boardContainer.y) / this.boardContainer.scaleY
+    );
   }
 
   private requestRemoval(pos: Position, x = pos.col * 64 + 32, y = pos.row * 64 + 32): void {
@@ -920,7 +926,7 @@ export class FallingScene extends Scene {
 
   private hover(pointer: Input.Pointer): void {
     if (this.playback) return;
-    const pos = this.position(pointer);
+    const pos = this.position(pointer.x * this.scale.zoom, pointer.y * this.scale.zoom);
     if (!pos && this.cursor.visible) return;
     if (pos) this.registry.set('keyboardInput', false);
     showBoardCursor(this.boardContainer, this.cursor, null);

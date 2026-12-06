@@ -97,8 +97,15 @@ test.describe('Coffee Match: Match-3 Demo', () => {
       await page.setViewportSize(viewport);
       await expect.poll(() => page.evaluate(() => {
         const game = (window as any).__GAME__;
-        return { active: game?.scene.isActive('GameScene'), width: game?.scale.width, inner: innerWidth };
+        return {
+          active: game?.scene.isActive('GameScene'),
+          width: game?.scale.displaySize.width,
+          inner: innerWidth
+        };
       }), { timeout: 5000 }).toEqual({ active: true, width: viewport.width, inner: viewport.width });
+      expect(await page.locator('canvas').evaluate((canvas: HTMLCanvasElement) =>
+        canvas.width / canvas.getBoundingClientRect().width
+      )).toBe(await page.evaluate(() => devicePixelRatio > 1 ? 2 : 1));
       const canvasBounds = await page.locator('canvas').boundingBox();
       expect(canvasBounds!.x).toBeGreaterThanOrEqual(0);
       expect(canvasBounds!.x + canvasBounds!.width).toBeLessThanOrEqual(viewport.width);
@@ -216,7 +223,7 @@ test('native touch swipe resolves a move after resizing', { tag: '@classic' }, a
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await ready(page);
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.waitForFunction(() => (window as any).__GAME__.scale.width === 320);
+  await page.waitForFunction(() => (window as any).__GAME__.scale.displaySize.width === 320);
   const move = await candidate(page);
   await swipe(cdp, move.a, move.b);
   await page.waitForFunction(() => (window as any).__GAME__.scene.getScene('GameScene').movesPlayed === 1);

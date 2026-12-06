@@ -62,6 +62,11 @@ test('APK opens the main menu and starts a story without Object.hasOwn', { tag: 
   await page.getByRole('button', { name: 'Level 1', exact: true }).click();
   await beginStoryLevel(page, 1);
   await expect.poll(() => page.evaluate('window.__GAME__?.scene.getScene("FallingScene")?.scoreText?.text')).toBe('Items delivered: 0 / 3');
+  const density = await page.evaluate(() => devicePixelRatio > 1 ? 2 : 1);
+  await expect.poll(() => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const bounds = canvas.getBoundingClientRect();
+    return [canvas.getContext('2d') !== null, canvas.width / bounds.width, canvas.height / bounds.height];
+  })).toEqual([true, density, density]);
   await expect(page.locator('#recovery')).toBeHidden();
 });
 

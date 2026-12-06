@@ -3,6 +3,7 @@ import { installPauseMask } from '../render/pauseMask';
 import { createBoardCursor, createBoardSurface, showBoardCursor } from '../render/boardSurface';
 import { showClassicLeaderboard, formatDuration } from '../../ui/fallingLeaderboard';
 import { createHud, openGameMenu } from '../render/hud';
+import { configureDisplayCamera } from '../render/display';
 import { gameSpeeds, getPreferences, t, vibrate } from '../../ui/preferences';
 import { Scene, GameObjects, Input } from 'phaser';
 import { startMatch3, match3Level } from '../levels/match3';
@@ -62,6 +63,7 @@ export class GameScene extends Scene {
   constructor() { super({ key: 'GameScene' }); }
 
   create({ playback }: { playback?: ReplayOptions } = {}): void {
+    configureDisplayCamera(this);
     this.completed = false;
     this.playback = playback?.replay;
     this.recording = undefined;
@@ -177,7 +179,7 @@ export class GameScene extends Scene {
   }
 
   private resizeLayout(): void {
-    const { width, height } = this.scale;
+    const { width, height } = this.scale.displaySize;
     this.cancelGesture();
     this.background.clear().fillStyle(0x1a1a2e).fillRect(0, 0, width, height);
     this.createHUD();
@@ -305,10 +307,12 @@ export class GameScene extends Scene {
     if (this.playback) return;
     showBoardCursor(this.boardContainer, this.cursor, null);
     if (this.isProcessing || this.failed || this.completed || this.gesture) return;
-    const tile = this.tileAt(pointer.x, pointer.y);
+    const x = pointer.x * this.scale.zoom;
+    const y = pointer.y * this.scale.zoom;
+    const tile = this.tileAt(x, y);
     if (tile) {
       this.activeCell = { row: tile.row, col: tile.col };
-      this.gesture = { tile, x: pointer.x, y: pointer.y, id: pointer.id };
+      this.gesture = { tile, x, y, id: pointer.id };
     } else this.clearSelection();
   }
 
@@ -317,8 +321,10 @@ export class GameScene extends Scene {
     if (!start || start.id !== pointer.id) return;
     this.gesture = null;
     if (this.isProcessing || this.failed || this.completed) return;
-    const dx = pointer.x - start.x;
-    const dy = pointer.y - start.y;
+    const x = pointer.x * this.scale.zoom;
+    const y = pointer.y * this.scale.zoom;
+    const dx = x - start.x;
+    const dy = y - start.y;
     const threshold = Math.max(8, 64 * this.boardContainer.scaleX * 0.25);
     if (Math.max(Math.abs(dx), Math.abs(dy)) >= threshold) {
       const row = start.tile.row + (Math.abs(dy) > Math.abs(dx) ? Math.sign(dy) : 0);
@@ -326,7 +332,7 @@ export class GameScene extends Scene {
       const target = this.board[row]?.[col];
       if (target) void this.attemptSwap(start.tile, target);
       else this.clearSelection();
-    } else if (this.tileAt(pointer.x, pointer.y) === start.tile) {
+    } else if (this.tileAt(x, y) === start.tile) {
       this.selectTile(start.tile);
     }
   }

@@ -4,6 +4,7 @@ import { getPreferences, t } from '../../ui/preferences';
  */
 
 import { Scene, GameObjects } from 'phaser';
+import { configureDisplayCamera } from '../render/display';
 import { BOMB_ITEM, COLUMN_CLEAR_ITEM, ROW_CLEAR_ITEM, STORY_ITEM } from '../logic/falling';
 import storyItem from '../render/story-item.svg?url';
 import rowClearItem from '../render/row-clear-item.svg?url';
@@ -33,7 +34,8 @@ export class BootScene extends Scene {
 
   preload(): void {
     window.CoffeeRecovery?.stage('boot-scene-preload');
-    const { width, height } = this.scale;
+    configureDisplayCamera(this);
+    const { width, height } = this.scale.displaySize;
 
     // Create loading UI
     this.createLoadingUI(width, height);
@@ -116,8 +118,7 @@ export class BootScene extends Scene {
   }
 
   private updateProgress(value: number): void {
-    const width = this.scale.width;
-    const height = this.scale.height;
+    const { width, height } = this.scale.displaySize;
     if (this.failed) return;
     const barWidth = Math.min(320, width - 32) - 8;
 

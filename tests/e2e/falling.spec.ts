@@ -40,7 +40,7 @@ test('danger arrows point inward at each occupied warning row', { tag: '@falling
         arrows, highlights, width: scene.boardWidth,
         inView: arrows.every(([x]) => {
           const screenX = board.x + x * board.scaleX;
-          return screenX >= 0 && screenX <= scene.scale.width;
+          return screenX >= 0 && screenX <= scene.scale.displaySize.width;
         })
       };
     } finally {
@@ -413,8 +413,8 @@ test('pending outline skips singletons and moves with the last selected group', 
     void scene.remove({ row: 7, col: 0 });
     const tap = (col: number) => {
       scene.click({
-        x: scene.boardContainer.x + (col * 64 + 32) * scene.boardContainer.scaleX,
-        y: scene.boardContainer.y + 480 * scene.boardContainer.scaleY
+        x: (scene.boardContainer.x + (col * 64 + 32) * scene.boardContainer.scaleX) / scene.scale.zoom,
+        y: (scene.boardContainer.y + 480 * scene.boardContainer.scaleY) / scene.scale.zoom
       });
       return scene.pendingOutline.commandBuffer.length;
     };

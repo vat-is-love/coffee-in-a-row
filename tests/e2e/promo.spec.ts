@@ -175,7 +175,7 @@ test('group goal circles become miniatures of the cleared tiles', { tag: '@story
   await clearGroup(6, 1);
   expect(await markers()).toEqual(['stage-icon-1', 'stage-icon-1', 'empty', 'empty']);
   await page.setViewportSize({ width: 360, height: 640 });
-  await page.waitForFunction(`${scene}.scale.width === 360`);
+  await page.waitForFunction(`${scene}.scale.displaySize.width === 360`);
   expect(await markers()).toEqual(['stage-icon-1', 'stage-icon-1', 'empty', 'empty']);
   await clearGroup(3, 0);
   expect(await markers()).toEqual(['stage-icon-1', 'stage-icon-1', 'stage-icon-0', 'empty']);
