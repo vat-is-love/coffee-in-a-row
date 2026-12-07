@@ -2,6 +2,7 @@ import { keyActivates, keyDirection, moveBoardCursor } from '../../ui/keyboard';
 import { installPauseMask } from '../render/pauseMask';
 import { createBoardCursor, createBoardSurface, showBoardCursor } from '../render/boardSurface';
 import { createHud, openGameMenu } from '../render/hud';
+import { createBoardWalker } from '../render/boardWalker';
 import { configureDisplayCamera } from '../render/display';
 import { createStoryLives, renderStoryLives, rowsPerLife, storyLives } from '../render/storyLives';
 import { awardSpeed, gameSpeeds, getPreferences, getStoryAwards, saveStoryCheckpoint, saveStoryMilestones, t, vibrate } from '../../ui/preferences';
@@ -40,6 +41,7 @@ function strokeHealthBar(graphics: GameObjects.Graphics, x: number, y: number, h
 export class FallingScene extends Scene {
   private state!: FallingState;
   private board: (TileView | null)[][] = [];
+  private boardWalker?: ReturnType<typeof createBoardWalker>;
   private boardContainer!: GameObjects.Container;
   private hudContainer!: GameObjects.Container;
   private timerText!: GameObjects.Text;
@@ -235,6 +237,8 @@ export class FallingScene extends Scene {
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.createStoryIcons();
     this.createBoardView();
+    const walker = this.storyStage?.boardWalker;
+    this.boardWalker = walker ? createBoardWalker(this, walker, this.reducedMotion) : undefined;
     this.syncPauseMask = installPauseMask(this, () => [this.boardContainer, this.previewContainer],
       () => !this.briefingOpen && this.sys.isPaused(),
       () => this.gameOver || this.failed, this.reducedMotion);
@@ -309,6 +313,7 @@ export class FallingScene extends Scene {
     this.drawPendingOutline();
     this.drawTileMarkers();
     if (this.gameOver || document.hidden) return;
+    if (!this.playbackPaused) this.boardWalker?.update(delta);
     if (this.playback) {
       this.updateReplay(delta);
       return;
@@ -689,14 +694,16 @@ export class FallingScene extends Scene {
     const { width, height } = this.scale.displaySize;
     const { boardWidth, boardHeight } = this;
     const { previewNextRow, allowEarlyDrop } = this.level.incomingRows;
-    const available = Math.max(1, height - (this.playback ? 287 : 196));
+    const compact = Math.min(width, height) <= 600;
+    const walkerSpace = this.boardWalker ? (compact ? Math.min(100, height * 0.17) : 116) : 0;
+    const available = Math.max(1, height - (this.playback ? 287 : 196) - walkerSpace);
     const columnTargetSpace = this.columnTargets.size ? (this.columnTargetTexture ? 80 : 60) : 0;
     const previewSpace = (previewNextRow ? 84 : 0) + columnTargetSpace;
     const footerSpace = this.stageTool || this.storyStage?.footerIcon ? 72 : 0;
     const contentHeight = boardHeight + 12 + previewSpace + footerSpace;
     const scale = Math.min(1.15, (width - 24) / (boardWidth + 24), available / contentHeight);
     this.boardContainer.setScale(scale).setPosition(
-      (width - boardWidth * scale) / 2, 126 + previewSpace * scale + (available - contentHeight * scale) / 2
+      (width - boardWidth * scale) / 2, 126 + previewSpace * scale + (this.boardWalker && compact ? 0 : (available - contentHeight * scale) / 2)
     );
     this.dropButton?.destroy();
     this.dropButton = undefined;
@@ -706,6 +713,12 @@ export class FallingScene extends Scene {
           fontFamily: 'Nunito, sans-serif', fontSize: '15px', color: '#1a1a2e', backgroundColor: '#e8a87c'
         }).setOrigin(0.5, 0).setPadding(18, 10).setDepth(20).setInteractive({ useHandCursor: true });
       this.dropButton.on('pointerup', () => this.requestDrop());
+    }
+    if (this.boardWalker) {
+      const boardBottom = this.boardContainer.y + (boardHeight + 12 + footerSpace) * scale;
+      const top = Math.max(boardBottom, this.dropButton?.getBottomCenter().y ?? 0) + 8;
+      const bottom = compact ? Math.max(top, height - (this.playback ? 108 : 16)) : top + 104;
+      this.boardWalker.layout(compact ? 0 : this.boardContainer.x, compact ? width : boardWidth * scale, top, bottom);
     }
     this.createHUD();
   }
