@@ -199,3 +199,59 @@ test('difficulty replaces the search and a delayed start shows a skeleton before
       body: JSON.stringify({ fallback: first, retry: replayed, prepared: 125 })
     });
   });
+
+test('reverse-built levels offer three difficulties and refresh the board on retry', { tag: '@story' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    localStorage.setItem('coffee-preferences', JSON.stringify({ language: 'en', vibration: false }));
+  });
+  await page.goto('/');
+  await openStoryMap(page, /^Test campaign/);
+  const layouts = [
+    ['0000111122220000', '1111222200001111'],
+    ['0011001122002200', '1122112200110011'],
+    ['0120012001200120', '1201120112011201']
+  ];
+  await page.evaluate(`(async () => {
+    const { stories } = await import('/src/game/levels/story.ts');
+    Object.assign(stories['story-large'].levels[0], {
+      targetTiles: undefined,
+      board: { rows: 4, cols: 4, filledBottomRows: 4 },
+      tileTypes: 3,
+      clearBoardLayouts: ${JSON.stringify(layouts)},
+      clearBoardPaths: [[[0], [0]], [[0], [0]], [[0], [0]]]
+    });
+  })()`);
+
+  await page.getByRole('button', { name: 'Level 1', exact: true }).click();
+  const difficulty = page.getByRole('combobox', { name: 'Difficulty' });
+  await expect(difficulty.locator('option')).toHaveText(['Easy', 'Normal', 'Hard']);
+  await difficulty.selectOption('2');
+  await beginStoryLevel(page, 1);
+
+  const grid = () => page.evaluate<string>(`${scene}.state.grid.flat().join('')`);
+  const initial = await grid();
+  expect(layouts[2]).toContain(initial);
+  const hint = page.getByRole('button', { name: 'Show next move' });
+  const undo = page.getByRole('button', { name: 'Undo move' });
+  await expect(hint).toBeEnabled();
+  await hint.click();
+  await expect(hint).toHaveAttribute('aria-pressed', 'true');
+  await expect(hint).toHaveAttribute('aria-pressed', 'false');
+  await expect(undo).toBeDisabled();
+  await page.getByRole('button', { name: 'Shuffle tiles' }).click();
+  const shuffled = await grid();
+  expect([...shuffled].sort()).toEqual([...initial].sort());
+  expect(shuffled).not.toBe(initial);
+  await expect(hint).toBeDisabled();
+  await undo.click();
+  expect(await grid()).toBe(initial);
+  await expect(hint).toBeEnabled();
+  await page.evaluate(`${scene}.remove({ row: 0, col: 0 })`);
+  await expect(hint).toBeDisabled();
+  await undo.click();
+  expect(await grid()).toBe(initial);
+  await expect(hint).toBeEnabled();
+  await page.evaluate(`${scene}.restartRound()`);
+  await expect.poll(grid).toBe(layouts[2].find(layout => layout !== initial));
+});

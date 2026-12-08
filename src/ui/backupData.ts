@@ -37,6 +37,7 @@ function validateData(key: string, raw: string): void {
       (v.restrictedStoryBlueThirdStars !== undefined && !levelIndices(v.restrictedStoryBlueThirdStars)) ||
       (v.storyCheckpoint !== undefined && !uint(v.storyCheckpoint)) ||
       (v.largeStoryCheckpoint !== undefined && !uint(v.largeStoryCheckpoint)) ||
+      (v.largeStoryLayoutVersion !== undefined && v.largeStoryLayoutVersion !== 1) ||
       (v.shadySoulsCheckpoint !== undefined && !uint(v.shadySoulsCheckpoint)) ||
       (v.largeStoryMissingSecondStars !== undefined && !levelIndices(v.largeStoryMissingSecondStars)) ||
       (v.shadySoulsMissingSecondStars !== undefined && !levelIndices(v.shadySoulsMissingSecondStars)) ||

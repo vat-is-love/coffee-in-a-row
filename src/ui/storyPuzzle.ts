@@ -6,18 +6,18 @@ import { getPreferences, t } from './preferences';
 
 const puzzleDifficultyNames = ['Easy', 'Normal', 'Hard', 'Very hard'] as const;
 const launchWaitMs = 250;
-const lastPuzzleSeeds = new WeakMap<number[][] | number[], Partial<Record<PuzzleTier, number>>>();
+const lastPuzzleSeeds = new WeakMap<number[][] | number[] | string[][], Partial<Record<PuzzleTier, number>>>();
 
 export function puzzleDifficultyName(tier: PuzzleTier): string {
   const name = puzzleDifficultyNames[tier];
   return tier === normalPuzzleTier && getPreferences().language === 'ru' ? t('Normal difficulty') : t(name);
 }
 
-export function puzzleAwardRules(): HTMLElement {
+export function puzzleAwardRules(tiers: number = puzzleTiers.length): HTMLElement {
   const list = document.createElement('dl');
   list.className = 'story-star-rules';
   const awards = ['First star', 'Second star', 'Third star', 'Blue third star'] as const;
-  for (const tier of puzzleTiers) {
+  for (const tier of puzzleTiers.slice(0, tiers)) {
     const name = document.createElement('dt');
     name.textContent = puzzleDifficultyName(tier);
     const award = document.createElement('dd');
@@ -49,7 +49,7 @@ function loadingBoard({ rows, cols }: FallingLevel['board']): () => void {
 
 export function prepareStoryPuzzle(level: FallingLevel, seeds?: number[][], previous?: number) {
   const fixedSeeds = level.clearBoardLastGroup?.seeds;
-  const key = seeds ?? fixedSeeds;
+  const key = level.clearBoardLayouts ?? seeds ?? fixedSeeds;
   if (!key) return;
   let worker: Worker | undefined;
   let ready: number | undefined;
@@ -74,6 +74,7 @@ export function prepareStoryPuzzle(level: FallingLevel, seeds?: number[][], prev
   function select(next: PuzzleTier) {
     cancel();
     tier = next;
+    if (level.clearBoardLayouts) return;
     try {
       const search = new Worker(new URL('../game/logic/puzzleSearch.worker.ts', import.meta.url), { type: 'module' });
       worker = search;

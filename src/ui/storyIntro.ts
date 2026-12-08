@@ -5,7 +5,7 @@ import { getPreferences, getStoryCheckpoint, t } from './preferences';
 import { showStoryResult } from './storyResult';
 import { hardPuzzleTier, normalPuzzleTier, puzzleTiers } from '../game/logic/puzzleGeneration';
 import { prepareStoryPuzzle, puzzleAwardRules, puzzleDifficultyName } from './storyPuzzle';
-import { revealedFourthStar, storyChallengeHint } from './storyStarHelp';
+import { lockedStarHint, revealedFourthStar, storyChallengeHint } from './storyStarHelp';
 
 const demoTiles = new Map([
   ['group', 0], ['horizontal', ROW_CLEAR_ITEM], ['vertical', COLUMN_CLEAR_ITEM],
@@ -64,7 +64,7 @@ export function storyVictoryCondition(
   { goalText, noLivesGoalText, level, target }: ReturnType<typeof loadStory>['stages'][number], withoutLives = false
 ): string {
   const { language } = getPreferences();
-  const objective = goalText?.[language] ?? (level.clearBoardGroups !== undefined ? t('Clear the entire board.') :
+  const objective = goalText?.[language] ?? ((level.clearBoardGroups !== undefined || level.clearBoardLayouts !== undefined) ? t('Clear the entire board.') :
     `${t(level.delivery ? 'Items to deliver' : 'Tiles to clear')}: ${target}`);
   if (withoutLives && noLivesGoalText) return `${objective} ${noLivesGoalText[language]}`;
   return level.buffs && !level.delivery ? `${objective} · ${t('Use a power-up')}` : objective;
@@ -98,7 +98,7 @@ function storyLevelDetails(
   }
   const conditions = addSection(t('Victory conditions'), storyVictoryCondition(stage, withoutLives));
   if (stage.clearBoardSeeds) {
-    addSection(t('How to earn stars')).append(puzzleAwardRules());
+    addSection(t('How to earn stars')).append(puzzleAwardRules(stage.clearBoardSeeds.length));
     return details;
   }
   const noHearts = withoutLives || stage.level.clearBoardGroups !== undefined || (stage.createRule ? !stage.ruleLives : stage.level.refillAfterRemoval);
@@ -117,7 +117,11 @@ function storyLevelDetails(
   if (!stage.singleStar && (completed || thirdStar || stage.createRule)) {
     addSection(t('Third star')).append(storyChallengeHint(thirdStar, completed));
   }
-  if (stage.blueStarText) addSection(t('Blue third star'), stage.blueStarText[language]);
+  if (stage.blueStarText) {
+    const hint = document.createElement('p');
+    hint.textContent = stage.blueStarText[language];
+    addSection(t('Blue third star')).append(completed ? hint : lockedStarHint(hint));
+  }
   const fourthStar = revealedFourthStar(mode, levelIndex, stage);
   if (fourthStar) addSection(t('Fourth star'), fourthStar);
   return details;
@@ -136,7 +140,7 @@ export function showStoryIntro(
     label.className = 'preference-option puzzle-difficulty';
     label.textContent = t('Difficulty');
     const select = document.createElement('select');
-    for (const tier of puzzleTiers) select.add(new Option(puzzleDifficultyName(tier), String(tier)));
+    for (const tier of puzzleTiers.slice(0, stage.clearBoardSeeds.length)) select.add(new Option(puzzleDifficultyName(tier), String(tier)));
     select.value = String(normalPuzzleTier);
     select.addEventListener('change', () => puzzle.select(puzzleTiers[select.selectedIndex]));
     label.append(select);

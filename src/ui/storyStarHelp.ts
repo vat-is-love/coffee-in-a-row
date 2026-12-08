@@ -6,7 +6,7 @@ type StarText = Pick<ReturnType<typeof loadStory>['stages'][number], 'singleStar
 
 export function revealedFourthStar(mode: StoryMode, index: number, stage: ReturnType<typeof loadStory>['stages'][number]): string | undefined {
   if (awardSpeed(getStoryAwards(mode, index), 3)) {
-    return (stage.victory?.fourthStar ?? stage.fourthStar?.hint ?? stage.milestoneStar?.hint)?.[getPreferences().language];
+    return (stage.victory?.fourthStar ?? stage.fourthStar?.hint ?? stage.ruleFourthStarText ?? stage.milestoneStar?.hint)?.[getPreferences().language];
   }
 }
 
@@ -15,6 +15,10 @@ export function storyChallengeHint(challenge: StoryChallenge | undefined, reveal
   hint.textContent = challenge?.hint[getPreferences().language] ?? t('This level has no third-star challenge.');
   if (!challenge || revealed) return hint;
 
+  return lockedStarHint(hint);
+}
+
+export function lockedStarHint(hint: HTMLElement): HTMLElement {
   hint.inert = true;
   const notice = document.createElement('p');
   notice.textContent = t('Clear this level to reveal the hint.');
@@ -50,6 +54,11 @@ export function storyStarRules(challenge: StoryChallenge | undefined, hasLives: 
     : 'In a level without lives, the third star is always blue.');
   if (stage.blueStarText) blue.textContent = stage.blueStarText[language];
   blue.previousElementSibling!.classList.add('blue-third-star');
+  if (challenge && !revealed) {
+    const hint = document.createElement('p');
+    hint.textContent = blue.textContent;
+    blue.replaceChildren(lockedStarHint(hint));
+  }
   if (fourthStarText) addRule('Fourth star').textContent = fourthStarText;
   return rules;
 }

@@ -38,8 +38,26 @@ let gameSpeed: GameSpeed = 'normal';
 const pendingStoryCheckpoints: Partial<Record<StoryMode, number>> = {};
 function readStoredPreferences() {
   const saved = JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? '{}');
-  return saved && typeof saved === 'object' && !Array.isArray(saved) &&
-    (saved.version === undefined || saved.version === 1) ? saved : {};
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved) ||
+      (saved.version !== undefined && saved.version !== 1)) return {};
+  if (saved.largeStoryLayoutVersion === undefined) {
+    const progress = saved.largeStoryCheckpoint;
+    if (Number.isSafeInteger(progress) && progress > 9) {
+      saved.largeStoryCheckpoint = Math.max(9, Math.min(12, progress - 3));
+    }
+    for (const key of [thirdStarKeys['story-large'], blueThirdStarKeys['story-large'], missingSecondStarKeys['story-large']]) {
+      if (Array.isArray(saved[key])) saved[key] = saved[key].flatMap((index: number) =>
+        index < 9 ? [index] : index >= 12 && index < 15 ? [index - 3] : []);
+    }
+    const awards = saved.storyAwards?.['story-large'];
+    if (awards && typeof awards === 'object') {
+      saved.storyAwards['story-large'] = Object.fromEntries(Object.entries(awards).flatMap(([key, award]) => {
+        const index = Number(key);
+        return index < 9 ? [[index, award]] : index >= 12 && index < 15 ? [[index - 3, award]] : [];
+      }));
+    }
+  }
+  return saved;
 }
 try {
   const saved = readStoredPreferences();
@@ -193,6 +211,7 @@ function persistPreferences(preserveStoredPreferences = false, campaignPromoCode
       tileStyle, gameSpeed: gameSpeed === 'normal' ? undefined : gameSpeed,
       storyAwards: saved.storyAwards || Object.keys(pendingAwards).length ? { ...saved.storyAwards, ...pendingAwards } : undefined,
       roundCampaignTiles: undefined,
+      largeStoryLayoutVersion: 1,
       storyCheckpoint, campaignPromoCode,
       ...checkpoints,
       ...stars
@@ -289,6 +308,9 @@ const russian: Record<string, string> = {
   'Preparing the board…': 'Готовим поле…',
   'Blue third star': 'Голубая третья звезда',
   'Blue fourth star': 'Голубая четвёртая звезда',
+  'Undo move': 'Отменить ход',
+  'Shuffle tiles': 'Перемешать',
+  'Hint': 'Подсказать',
   'Show next move': 'Показать следующий ход',
   'Story without lives': 'История без жизней',
   'From the next attempt, you lose if the next row has no room to land.': 'Со следующей попытки вы проигрываете, если очередному ряду не хватает места на поле.',
@@ -296,7 +318,7 @@ const russian: Record<string, string> = {
   'Start level': 'Начать уровень',
   'Description': 'Описание',
   'Victory conditions': 'Условия победы',
-  'Items to deliver': 'Доставьте чашки',
+  'Items to deliver': 'Спустите чашки',
   'Tiles to clear': 'Уберите фишки',
   'Use a power-up': 'Примените усилитель',
   'First star': 'Первая звезда',
@@ -346,7 +368,7 @@ const russian: Record<string, string> = {
   'When a new row cannot fit, you spend a life to make room at the top. If you are out of lives, the round ends.': 'Если новый ряд не помещается, тратится жизнь и освобождается место вверху поля. Если жизней нет, партия заканчивается.',
   'The round ends when a new row cannot fit.': 'Партия заканчивается, когда новый ряд не помещается на поле.',
   'Every {rows} new rows restore one life.': 'Каждые {rows} новых рядов восстанавливают одну жизнь.',
-  'Clear tiles below an item so it reaches the bottom and is delivered.': 'Убирайте фишки под предметом, чтобы он достиг дна и засчитался как доставленный.',
+  'Clear tiles below an item so it reaches the bottom and is delivered.': 'Убирайте фишки под предметом, чтобы он опустился до нижнего края и засчитался.',
   'Tap horizontal lightning to clear its row.': 'Нажмите на горизонтальную молнию, чтобы очистить её ряд.',
   'Tap vertical lightning to clear its column.': 'Нажмите на вертикальную молнию, чтобы очистить её столбец.',
   'Tap a bomb to clear the surrounding 3 × 3 area.': 'Нажмите на бомбу, чтобы очистить квадрат 3 × 3 вокруг неё.',

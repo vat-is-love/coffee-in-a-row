@@ -18,6 +18,7 @@ export function makePuzzleSeed(tier: PuzzleTier): number {
 }
 
 export function puzzleState(level: FallingLevel, seed: number) {
+  if (level.clearBoardLayouts) return createFalling(seed, level);
   const last = level.clearBoardLastGroup;
   const base = last ? { ...level, board: { ...level.board, tileTypes: level.board.tileTypes - 1 } } : level;
   const state = puzzleFromSeed(base, puzzleTier(seed), seed, { createFalling, SeededRNG });

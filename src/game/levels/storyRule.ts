@@ -10,7 +10,7 @@ export type RuleEffects = {
   moves?: TileMotion[];
   exits?: Position[];
   escapes?: (Position & { replacement: number })[];
-  reveal?: Position & { rows: number; pauseMs: number; travelMs: number };
+  reveal?: Position & { rows: number; pauseMs: number; travelMs: number; rainbow?: boolean };
 };
 
 export type StoryRule = {
@@ -33,6 +33,8 @@ export type StoryRule = {
   readonly milestones?: number;
   readonly failureReveals?: readonly (Position & { tile: number })[];
   readonly covered?: ReadonlySet<number>;
+  readonly puzzlePath?: readonly number[];
+  readonly rainbowMark?: boolean;
   readonly markedTiles?: readonly Position[];
   revealTile?(state: FallingState, position: Position): number | undefined;
   canTarget?(state: FallingState, position: Position): boolean;
@@ -49,7 +51,7 @@ export type StoryRule = {
   recolorTurn?(state: FallingState, opponent: boolean): Position[];
   afterClear?(before: FallingState, result: Clear, toolCharges: number): RuleEffects | void;
   afterRow?(state: FallingState, result: ReturnType<typeof addFallingRow>): RuleEffects | void;
-  afterOverflow?(result: ReturnType<typeof recoverOverflow>): void;
+  afterOverflow?(result: ReturnType<typeof recoverOverflow>): (RuleEffects & { held?: Position & { tile: number } }) | void;
   afterReveal?(state: FallingState): Position[];
   afterRevealSettled?(motions: TileMotion[]): void;
 };

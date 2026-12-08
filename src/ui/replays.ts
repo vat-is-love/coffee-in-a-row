@@ -10,7 +10,7 @@ const maxLinkLength = 16000;
 const replayKey = 'coffee-story-replays';
 export const replayHash = '#replay=';
 
-// Falling rows use -1 for a drop. Classic swaps use flags for direction.
+// Falling rows use -1 for a drop and -2 for a puzzle shuffle. Classic swaps use flags for direction.
 export type ReplayTurn = [time: number, row: number, col: number, flags: number];
 export const swapDirections = [[-1, 0], [0, 1], [1, 0], [0, -1]] as const;
 export type GameReplay = {
@@ -89,7 +89,7 @@ export function parseReplay(raw: string): GameReplay {
   for (const turn of replay.turns) {
     if (!Array.isArray(turn) || turn.length !== 4 || !uint(turn[0], 0xffffffff) || turn[0] < previous ||
         !uint(turn[2], 255) || !uint(turn[3], 3) ||
-        (turn[1] === -1 && !classic ? turn[2] !== 0 || turn[3] !== 0 : !uint(turn[1], 255))) throw new Error('Invalid turn');
+        ((turn[1] === -1 && !classic || turn[1] === -2 && story) ? turn[2] !== 0 || turn[3] !== 0 : !uint(turn[1], 255))) throw new Error('Invalid turn');
     previous = turn[0];
   }
   if (classic && replay.durationMs! < previous) throw new Error('Invalid classic duration');

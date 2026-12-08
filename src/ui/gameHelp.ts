@@ -23,7 +23,7 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
     const stars = document.createElement('section');
     const starsHeading = document.createElement('h2');
     starsHeading.textContent = t('How to earn stars');
-    stars.append(starsHeading, rules.stage.clearBoardSeeds ? puzzleAwardRules() : storyStarRules(rules.stage.thirdStar, rules.hasLives, rules.levelIndex < getStoryCheckpoint(mode),
+    stars.append(starsHeading, rules.stage.clearBoardSeeds ? puzzleAwardRules(rules.stage.clearBoardSeeds.length) : storyStarRules(rules.stage.thirdStar, rules.hasLives, rules.levelIndex < getStoryCheckpoint(mode),
       rules.stage,
       revealedFourthStar(mode, rules.levelIndex, rules.stage)));
 

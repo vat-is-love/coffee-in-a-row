@@ -36,6 +36,7 @@ export type FallingLevel = {
   refillAfterRemoval?: boolean;
   staticBoard?: true;
   clearBoardGroups?: number;
+  clearBoardLayouts?: string[][];
   clearBoardLastGroup?: { color: number; count: number; spacing: number; seeds: number[] };
   delivery?: ItemSchedule | ClearSchedule;
   deliveryLimit?: number;
@@ -44,7 +45,7 @@ export type FallingLevel = {
 };
 
 export function isStaticBoard(level: FallingLevel): boolean {
-  return level.staticBoard === true || level.clearBoardGroups !== undefined;
+  return level.staticBoard === true || level.clearBoardGroups !== undefined || level.clearBoardLayouts !== undefined;
 }
 
 export const fallingLevel: FallingLevel = level;
@@ -135,13 +136,27 @@ export function createFalling(seed?: number, description: FallingLevel = falling
   }
   const rng = new SeededRNG(seed ?? levelSeed(description.random));
   let grid: FallingGrid;
-  if (clearBoardGroups !== undefined) {
+  if (clearBoardGroups !== undefined || description.clearBoardLayouts !== undefined) {
     if (description.refillAfterRemoval || delivery || buffs || description.recruitOnClear ||
         incomingRows.previewNextRow || incomingRows.allowEarlyDrop ||
         initial.kind !== 'generated' || !('filledBottomRows' in initial) || initial.filledBottomRows !== rows) {
       throw new RangeError('Clear-board levels require a full board without incoming tiles');
     }
-    grid = generateClearBoard(board, clearBoardGroups, rng);
+    const layouts = description.clearBoardLayouts;
+    if (layouts !== undefined) {
+      if (clearBoardGroups !== undefined || !Array.isArray(layouts) || layouts.length !== 3 ||
+          !layouts.every(tier => Array.isArray(tier) && tier.length >= 2 && new Set(tier).size === tier.length &&
+            tier.every(layout => typeof layout === 'string' && layout.length === rows * cols &&
+              [...layout].every(tile => tile >= '0' && tile < String(tileTypes))))) {
+        throw new RangeError('Invalid clear-board layouts');
+      }
+      const puzzleSeed = rng.getSeed();
+      const tier = layouts[puzzleSeed & 3] ?? layouts[1];
+      const layout = tier[(puzzleSeed >>> 2) % tier.length];
+      grid = Array.from({ length: rows }, (_, row) => [...layout.slice(row * cols, (row + 1) * cols)].map(Number));
+    } else {
+      grid = generateClearBoard(board, clearBoardGroups!, rng);
+    }
   } else if (initial.kind === 'generated' && 'filledBottomRows' in initial &&
       Number.isInteger(initial.filledBottomRows) && initial.filledBottomRows >= 0 &&
       initial.emptyTopRows >= 0 && initial.filledBottomRows + initial.emptyTopRows === rows) {

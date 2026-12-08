@@ -83,6 +83,8 @@ export type StoryConfig = {
     refillAfterRemoval?: boolean;
     staticBoard?: true;
     clearBoardGroups?: number;
+    clearBoardLayouts?: string[][];
+    clearBoardPaths?: number[][][];
     clearBoardSeeds?: number[][];
     clearBoardLastGroup?: FallingLevel['clearBoardLastGroup'];
     targetTiles?: number;
@@ -92,7 +94,8 @@ export type StoryConfig = {
     thirdStar?: string;
     fourthStar?: string;
     ruleFourthStar?: true;
-    milestoneStar?: { mask: number; hint: StoryText };
+    ruleFourthStarText?: StoryText;
+    milestoneStar?: { mask: number; hint: StoryText; groupColors?: true };
     briefing?: StoryBriefing;
     goal?: StoryGoal;
     goalText?: StoryText;
@@ -158,15 +161,15 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
       return typeof message !== 'string' || !message.trim();
     })) throw new RangeError(`Missing Story text for ${language}`);
   }
-  const stages = levels.map(({ board, tileTypes, numberLabel, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, staticBoard, clearBoardGroups, clearBoardSeeds, clearBoardLastGroup,
-    delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar,
+  const stages = levels.map(({ board, tileTypes, numberLabel, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, staticBoard, clearBoardGroups, clearBoardLayouts, clearBoardPaths, clearBoardSeeds, clearBoardLastGroup,
+    delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar, ruleFourthStarText,
     rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText, tileImages, columnTargetImage,
     singleStar, firstStarText, secondStarText, blueStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar }, index) => {
     if (numberLabel !== undefined && (typeof numberLabel !== 'string' || !/^\d+(?:\.\d+)?$/.test(numberLabel))) {
       throw new RangeError('Invalid Story level number');
     }
     const { rows, cols, filledBottomRows } = board;
-    const clearBoard = clearBoardGroups !== undefined;
+    const clearBoard = clearBoardGroups !== undefined || clearBoardLayouts !== undefined;
     if (staticBoard !== undefined && (staticBoard !== true || clearBoard || refillAfterRemoval || delivery || buffs)) {
       throw new RangeError('Invalid Story static board');
     }
@@ -185,7 +188,12 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
           !tileImages.every(validTileImage)))) {
       throw new RangeError('Invalid Story icons');
     }
-    if (clearBoardSeeds !== undefined && (!clearBoard || !Array.isArray(clearBoardSeeds) || clearBoardSeeds.length !== 4 ||
+    if (clearBoardPaths && (!clearBoardLayouts || clearBoardPaths.length !== clearBoardLayouts.length ||
+        !clearBoardPaths.every((tier, index) => tier.length === clearBoardLayouts[index].length &&
+          tier.every(path => path.length && path.every(cell => Number.isInteger(cell) && cell >= 0 && cell < rows * cols))))) {
+      throw new RangeError('Invalid Story puzzle paths');
+    }
+    if (clearBoardSeeds !== undefined && (clearBoardGroups === undefined || !Array.isArray(clearBoardSeeds) || clearBoardSeeds.length !== 4 ||
         !clearBoardSeeds.every((seeds, tier) => Array.isArray(seeds) && seeds.length === 20 && new Set(seeds).size === 20 &&
           seeds.every(seed => Number.isInteger(seed) && seed >= 0 && seed <= 0xffff_ffff && (seed & 3) === tier)))) {
       throw new RangeError('Invalid Story puzzle seeds');
@@ -193,7 +201,7 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
     if (clearBoardLastGroup !== undefined) {
       if (!clearBoardLastGroup) throw new RangeError('Invalid Story final group puzzle');
       const { color, count, spacing, seeds } = clearBoardLastGroup;
-      if (!clearBoard || clearBoardSeeds !== undefined || tileTypes < 4 ||
+      if (clearBoardGroups === undefined || clearBoardSeeds !== undefined || tileTypes < 4 ||
           !Number.isInteger(color) || color < 0 || color >= tileTypes ||
           !Number.isInteger(count) || count < 2 || count >= rows * cols ||
           !Number.isInteger(spacing) || spacing < 2 || spacing > rows + cols - 2 ||
@@ -204,7 +212,9 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
     }
     const createRule = rule && rules && Object.prototype.hasOwnProperty.call(rules, rule) ? rules[rule] : undefined;
     if ((rule !== undefined && (typeof createRule !== 'function' || goal || delivery || buffs)) ||
-        (!createRule && (extraIcons || tool || footerIcon || ruleStar || ruleFourthStar || defeatText || ruleLives || secondaryProgressLabel || noLivesGoalText || victory || milestoneStar)) ||
+        (!createRule && (extraIcons || tool || footerIcon || ruleStar || ruleFourthStar || defeatText || ruleLives || secondaryProgressLabel || noLivesGoalText || victory || (milestoneStar && !milestoneStar.groupColors))) ||
+        (ruleFourthStarText && !ruleFourthStar) ||
+        (milestoneStar?.groupColors && goal?.kind !== 'groups') ||
         (milestoneStar && (!Number.isSafeInteger(milestoneStar.mask) || milestoneStar.mask < 1 || milestoneStar.mask > 0x7fff_ffff || !milestoneStar.hint)) ||
         (ruleLives !== undefined && typeof ruleLives !== 'boolean') ||
         (ruleStar && stageChallenge) ||
@@ -222,7 +232,7 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
       throw new RangeError('Invalid Story victory configuration');
     }
     for (const text of [goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, ruleStar, defeatText, firstStarText, secondStarText, blueStarText,
-      tool?.label, opponentText, stalemateText, victory?.prompt, victory?.fourthStar, milestoneStar?.hint,
+      ruleFourthStarText, tool?.label, opponentText, stalemateText, victory?.prompt, victory?.fourthStar, milestoneStar?.hint,
       ...(victory?.endings.flatMap(({ title, choice }) => [title, choice]) ?? [])]) {
       if (text !== undefined && (!(typeof text?.en === 'string' && text.en.trim()) ||
           !(typeof text?.ru === 'string' && text.ru.trim()))) throw new RangeError('Invalid Story goal text');
@@ -243,6 +253,7 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
       refillAfterRemoval,
       staticBoard,
       clearBoardGroups,
+      clearBoardLayouts,
       clearBoardLastGroup,
       delivery,
       deliveryLimit: targetItems,
@@ -255,8 +266,9 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
     const challenge: StoryChallenge | undefined = ruleStar
       ? { hint: ruleStar, qualifies: (_grid, progress) => progress === 0 }
       : challengeById(stageChallenge ?? thirdStar);
-    return { level, numberLabel: storyLevelNumber({ numberLabel }, index), clearBoardSeeds, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, columnTargetImage, deliveryIcon,
-      createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar,
+    const puzzleSeeds = clearBoardLayouts?.map((layouts, tier) => layouts.map((_, index) => index * 4 + tier)) ?? clearBoardSeeds;
+    return { level, numberLabel: storyLevelNumber({ numberLabel }, index), clearBoardSeeds: puzzleSeeds, clearBoardPaths, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, columnTargetImage, deliveryIcon,
+      createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar, ruleFourthStarText,
       singleStar, firstStarText, secondStarText, blueStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar };
   });
   return { stages, messages, withoutLives };

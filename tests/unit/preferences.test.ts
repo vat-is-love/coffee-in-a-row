@@ -151,3 +151,23 @@ test('level milestones unlock a fourth star without completing the level and per
   prefs.resetStoryProgress('bonus-story');
   expect(prefs.getStoryAwards('bonus-story', 0)).toEqual({ normal: 0 });
 });
+
+
+test('new puzzle numbers carry only the progress of the moved layouts', async () => {
+  let saved = JSON.stringify({
+    largeStoryCheckpoint: 14,
+    largeStoryThirdStars: [8, 9, 12],
+    storyAwards: { 'story-large': { 9: { normal: 31 }, 12: { thoughtful: 7 }, 13: { normal: 1 } } }
+  });
+  vi.stubGlobal('localStorage', { getItem: () => saved, setItem: (_: string, value: string) => { saved = value; } });
+  vi.stubGlobal('document', { hidden: false, documentElement: { lang: '' } });
+  let prefs = await import('../../src/ui/preferences');
+  expect(prefs.getStoryCheckpoint('story-large')).toBe(11);
+  expect(prefs.getStoryAwards('story-large', 9)).toEqual({ thoughtful: 7 });
+  expect(prefs.getStoryAwards('story-large', 10)).toEqual({ normal: 1 });
+  prefs.saveStoryCheckpoint('story-large', 12, { second: false, third: false });
+  vi.resetModules();
+  prefs = await import('../../src/ui/preferences');
+  expect(prefs.getStoryCheckpoint('story-large')).toBe(12);
+  expect(prefs.getStoryAwards('story-large', 9)).toEqual({ thoughtful: 7 });
+});
