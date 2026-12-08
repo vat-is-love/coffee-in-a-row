@@ -11,7 +11,7 @@ import { showGameHelp } from './gameHelp';
 import { showStoryIntro } from './storyIntro';
 import { storyDebugEnabled } from './storyDebug';
 import type { Game } from 'phaser';
-import { competitiveReplayRevision, matchesReplayRevision, parseReplay, removeSavedReplay, replayActions, replayFromHash, replayHash,
+import { competitiveReplayRevision, storyReplayLevel, parseReplay, removeSavedReplay, replayActions, replayFromHash, replayHash,
   saveReplay, savedReplays, type GameReplay } from './replays';
 import { storyStars } from './storyStars';
 
@@ -140,9 +140,11 @@ export function installSettings(game: Game): void {
     for (const { replay, received } of savedReplays()) {
       const entry = document.createElement('section');
       const mode = replay.campaign;
+      const config = isStoryMode(mode) ? getStoryConfig(mode) : undefined;
+      const index = (config && storyReplayLevel(config, replay)) ?? replay.level;
       const title = mode === 'classic' || mode === 'falling' || mode === 'zen'
         ? t(competitiveTitles[mode])
-        : [storyTitle(mode, getPreferences().language), `${t('Level')} ${storyLevelNumber(getStoryConfig(mode)?.levels[replay.level], replay.level)}`].filter(Boolean).join(' · ');
+        : [storyTitle(mode, getPreferences().language), `${t('Level')} ${storyLevelNumber(config?.levels[index], index)}`].filter(Boolean).join(' · ');
       const label = `${title} ${speedMarks[replay.speed]}`.trim();
       addButton(received ? `${label} · ${t('Received replay')}` : label,
         () => void openReplay(replay, status), entry);
@@ -189,8 +191,9 @@ export function installSettings(game: Game): void {
       if (panel.querySelector('h1') !== screenHeading || (linkHash && location.hash !== linkHash)) return;
       const mode = replay.campaign;
       const config = isStoryMode(mode) ? getStoryConfig(mode) : undefined;
+      const storyLevel = config && storyReplayLevel(config, replay);
       const compatible = config
-        ? config.levels[replay.level] && matchesReplayRevision(config, replay)
+        ? storyLevel !== undefined
         : replay.level === 0 && !replay.withoutLives && competitiveReplayRevision(mode) === replay.revision;
       if (!compatible) {
         status.textContent = t('Invalid or incompatible replay.');
@@ -203,7 +206,7 @@ export function installSettings(game: Game): void {
         url.hash = '';
         history.replaceState(history.state, '', url);
       }
-      showGame(replay.campaign, replay.level, replay);
+      showGame(replay.campaign, storyLevel ?? replay.level, replay);
     } finally { replayOpening = false; }
   }
 

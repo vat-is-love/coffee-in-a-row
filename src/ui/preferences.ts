@@ -57,6 +57,21 @@ function readStoredPreferences() {
       }));
     }
   }
+  if (saved.wittershamLayoutVersion === undefined) {
+    // Remove the old level 11 slot. The armoured camp and the finale each move back one slot.
+    if (Number.isSafeInteger(saved.restrictedStoryCheckpoint) && saved.restrictedStoryCheckpoint > 10) {
+      saved.restrictedStoryCheckpoint--;
+    }
+    const moveIndex = (index: number) => index < 10 ? [index] : index > 10 ? [index - 1] : [];
+    for (const key of [thirdStarKeys['bonus-story'], blueThirdStarKeys['bonus-story'], missingSecondStarKeys['bonus-story']]) {
+      if (Array.isArray(saved[key])) saved[key] = saved[key].flatMap(moveIndex);
+    }
+    const awards = saved.storyAwards?.['bonus-story'];
+    if (awards && typeof awards === 'object') {
+      saved.storyAwards['bonus-story'] = Object.fromEntries(Object.entries(awards).flatMap(([key, award]) =>
+        moveIndex(Number(key)).map(index => [index, award])));
+    }
+  }
   return saved;
 }
 try {
@@ -212,6 +227,7 @@ function persistPreferences(preserveStoredPreferences = false, campaignPromoCode
       storyAwards: saved.storyAwards || Object.keys(pendingAwards).length ? { ...saved.storyAwards, ...pendingAwards } : undefined,
       roundCampaignTiles: undefined,
       largeStoryLayoutVersion: 1,
+      wittershamLayoutVersion: 1,
       storyCheckpoint, campaignPromoCode,
       ...checkpoints,
       ...stars
@@ -310,7 +326,7 @@ const russian: Record<string, string> = {
   'Blue fourth star': 'Голубая четвёртая звезда',
   'Undo move': 'Отменить ход',
   'Shuffle tiles': 'Перемешать',
-  'Hint': 'Подсказать',
+  'No solvable shuffle found': 'Не удалось найти решаемую раскладку',
   'Show next move': 'Показать следующий ход',
   'Story without lives': 'История без жизней',
   'From the next attempt, you lose if the next row has no room to land.': 'Со следующей попытки вы проигрываете, если очередному ряду не хватает места на поле.',

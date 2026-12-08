@@ -234,16 +234,21 @@ test('reverse-built levels offer three difficulties and refresh the board on ret
   expect(layouts[2]).toContain(initial);
   const hint = page.getByRole('button', { name: 'Show next move' });
   const undo = page.getByRole('button', { name: 'Undo move' });
+  const shuffle = page.getByRole('button', { name: 'Shuffle tiles' });
+  for (const control of [hint, undo, shuffle]) {
+    await expect(control.locator('svg')).toBeVisible();
+    await expect(control).toHaveText('');
+  }
   await expect(hint).toBeEnabled();
   await hint.click();
   await expect(hint).toHaveAttribute('aria-pressed', 'true');
   await expect(hint).toHaveAttribute('aria-pressed', 'false');
   await expect(undo).toBeDisabled();
-  await page.getByRole('button', { name: 'Shuffle tiles' }).click();
+  await shuffle.click();
   const shuffled = await grid();
   expect([...shuffled].sort()).toEqual([...initial].sort());
   expect(shuffled).not.toBe(initial);
-  await expect(hint).toBeDisabled();
+  await expect(hint).toBeEnabled();
   await undo.click();
   expect(await grid()).toBe(initial);
   await expect(hint).toBeEnabled();

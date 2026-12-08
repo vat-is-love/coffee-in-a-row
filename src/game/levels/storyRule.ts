@@ -34,6 +34,7 @@ export type StoryRule = {
   readonly failureReveals?: readonly (Position & { tile: number })[];
   readonly covered?: ReadonlySet<number>;
   readonly puzzlePath?: readonly number[];
+  readonly puzzleFinalColor?: number;
   readonly rainbowMark?: boolean;
   readonly markedTiles?: readonly Position[];
   revealTile?(state: FallingState, position: Position): number | undefined;

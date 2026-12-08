@@ -31,6 +31,7 @@ function validateData(key: string, raw: string): void {
       (v.roundCampaignTiles !== undefined && typeof v.roundCampaignTiles !== 'boolean') ||
       (v.mode !== undefined && v.mode !== 'classic' && v.mode !== 'falling') ||
       (v.campaignPromoCode !== undefined && (typeof v.campaignPromoCode !== 'string' || !promoCodePattern.test(v.campaignPromoCode))) ||
+      (v.wittershamLayoutVersion !== undefined && v.wittershamLayoutVersion !== 1) ||
       (v.restrictedStoryCheckpoint !== undefined && !uint(v.restrictedStoryCheckpoint)) ||
       (v.restrictedStoryMissingSecondStars !== undefined && !levelIndices(v.restrictedStoryMissingSecondStars)) ||
       (v.restrictedStoryThirdStars !== undefined && !levelIndices(v.restrictedStoryThirdStars)) ||

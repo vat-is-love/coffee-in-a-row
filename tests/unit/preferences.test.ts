@@ -171,3 +171,24 @@ test('new puzzle numbers carry only the progress of the moved layouts', async ()
   expect(prefs.getStoryCheckpoint('story-large')).toBe(12);
   expect(prefs.getStoryAwards('story-large', 9)).toEqual({ thoughtful: 7 });
 });
+
+test('removing the original camp preserves the armoured camp and finale progress across saves', async () => {
+  let stored = JSON.stringify({
+    restrictedStoryCheckpoint: 13,
+    restrictedStoryThirdStars: [8, 10, 11, 12],
+    storyAwards: { 'bonus-story': { 10: { normal: 31 }, 11: { thoughtful: 7 }, 12: { meditative: 15, milestones: 1008 } } }
+  });
+  vi.stubGlobal('localStorage', {
+    getItem: () => stored,
+    setItem: (_key: string, value: string) => { stored = value; }
+  });
+  vi.stubGlobal('document', { documentElement: { lang: '' } });
+  const prefs = await import('../../src/ui/preferences');
+  for (let pass = 0; pass < 2; pass++) {
+    expect(prefs.getStoryCheckpoint('bonus-story')).toBe(12);
+    expect(prefs.getStoryAwards('bonus-story', 10)).toEqual({ thoughtful: 7 });
+    expect(prefs.getStoryAwards('bonus-story', 11)).toEqual({ meditative: 15, milestones: 1008 });
+    prefs.savePreferences({ language: 'en', vibration: true });
+  }
+  expect(JSON.parse(stored).restrictedStoryThirdStars).toEqual([8, 10, 11]);
+});

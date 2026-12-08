@@ -51,9 +51,13 @@ export function replayRevision(config: StoryConfig, level: number): string {
   return replayFingerprint([revisionStage, config.thirdStar, config.withoutLives, config.levelReplayRevisions?.[level] ?? config.replayRevision]);
 }
 
-export function matchesReplayRevision(config: StoryConfig, replay: GameReplay): boolean {
-  return replayRevision(config, replay.level) === replay.revision || (!!config.compatibleReplayRevision &&
-    replayRevision({ ...config, replayRevision: config.compatibleReplayRevision }, replay.level) === replay.revision);
+export function storyReplayLevel(config: StoryConfig, replay: GameReplay): number | undefined {
+  const matches = (level: number) => config.levels[level] && (replayRevision(config, level) === replay.revision ||
+    (!!config.compatibleReplayRevision &&
+      replayRevision({ ...config, replayRevision: config.compatibleReplayRevision }, level) === replay.revision));
+  if (matches(replay.level)) return replay.level;
+  // The Wittersham finale moved back one slot when the extra camp was removed.
+  if (replay.campaign === 'bonus-story' && replay.level === 12 && matches(11)) return 11;
 }
 
 export function competitiveReplayRevision(mode: Mode): string | undefined {
@@ -89,7 +93,8 @@ export function parseReplay(raw: string): GameReplay {
   for (const turn of replay.turns) {
     if (!Array.isArray(turn) || turn.length !== 4 || !uint(turn[0], 0xffffffff) || turn[0] < previous ||
         !uint(turn[2], 255) || !uint(turn[3], 3) ||
-        ((turn[1] === -1 && !classic || turn[1] === -2 && story) ? turn[2] !== 0 || turn[3] !== 0 : !uint(turn[1], 255))) throw new Error('Invalid turn');
+        (turn[1] === -1 && !classic ? turn[2] !== 0 || turn[3] !== 0 :
+          turn[1] === -2 && story ? turn[2] > 1 || turn[3] !== 0 : !uint(turn[1], 255))) throw new Error('Invalid turn');
     previous = turn[0];
   }
   if (classic && replay.durationMs! < previous) throw new Error('Invalid classic duration');
@@ -218,8 +223,9 @@ export function replayActions(replay: GameReplay, allowSave = true): HTMLElement
     const download = document.createElement('a');
     download.href = url;
     const mode = replay.campaign;
-    const level = mode === 'classic' || mode === 'falling' || mode === 'zen' ? undefined : getStoryConfig(mode)?.levels[replay.level];
-    download.download = `coffee-replay-${storyLevelNumber(level, replay.level)}.coffee-replay`;
+    const config = mode === 'classic' || mode === 'falling' || mode === 'zen' ? undefined : getStoryConfig(mode);
+    const index = (config && storyReplayLevel(config, replay)) ?? replay.level;
+    download.download = `coffee-replay-${storyLevelNumber(config?.levels[index], index)}.coffee-replay`;
     download.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, actions);
