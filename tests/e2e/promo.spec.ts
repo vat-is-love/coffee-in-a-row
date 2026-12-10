@@ -391,3 +391,67 @@ test('a revealed tile holds its column until the escape animation finishes', { t
   await page.waitForFunction(`!${scene}.isProcessing && ${scene}.state.rowsAdded === 1`);
   expect(await page.evaluate(`${scene}.state.grid.map(row => row[1])`)).toEqual([-1, -1, -1, 1]);
 });
+
+test('a story branch shares its unlock and ability timer without advancing the main route', { tag: '@story' }, async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    if (localStorage.getItem('coffee-preferences')) return;
+    localStorage.setItem('coffee-preferences', JSON.stringify({
+      language: 'en', campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b', restrictedStoryCheckpoint: 0
+    }));
+  });
+  await page.goto('/');
+  await openStoryMap(page, /^Promo test campaign/);
+  await expect(page.getByRole('button', { name: /^Level 2 · Locked/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /^Level 2\.1 · Locked/ })).toBeDisabled();
+  await page.evaluate(() => {
+    const preferences = JSON.parse(localStorage.getItem('coffee-preferences')!);
+    localStorage.setItem('coffee-preferences', JSON.stringify({ ...preferences, restrictedStoryCheckpoint: 1 }));
+  });
+  await page.reload();
+  await openStoryMap(page, /^Promo test campaign/);
+  await expect(page.getByRole('button', { name: 'Level 2', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Level 3 · Locked/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Level 2.1', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Level 2.1', exact: true }).getByRole('button', { name: 'Start level' }).click();
+
+  const scene = "window.__GAME__.scene.getScene('FallingScene')";
+  await expect.poll(() => page.evaluate(`${scene}.abilityButtons?.length`)).toBe(2);
+  const button = await page.evaluate(`(() => {
+    const scene = ${scene};
+    const icon = scene.abilityButtons[0].icon;
+    const canvas = scene.game.canvas.getBoundingClientRect();
+    return {
+      x: canvas.left + (scene.boardContainer.x + icon.x * scene.boardContainer.scaleX),
+      y: canvas.top + (scene.boardContainer.y + icon.y * scene.boardContainer.scaleY),
+    };
+  })()`);
+  if (testInfo.project.use.hasTouch) await page.touchscreen.tap(button.x, button.y);
+  else await page.mouse.click(button.x, button.y);
+  await expect.poll(() => page.evaluate(`${scene}.abilityButtons.map(button => button.label.text)`)).toEqual(['4', '4']);
+  await page.keyboard.press('Digit2');
+  expect(await page.evaluate(`${scene}.recording.turns.map(turn => turn.slice(1))`)).toEqual([[-3, 0, 0]]);
+
+  await page.evaluate(`${scene}.selected = { row: 3, col: 0 }`);
+  await page.keyboard.press('Enter');
+  const result = page.getByRole('dialog', { name: 'Stage cleared' });
+  await result.getByRole('button', { name: 'Save replay' }).click();
+  await expect(result.getByRole('status')).toHaveText('Replay saved.');
+  await result.getByRole('button', { name: 'Back to map' }).click();
+  await expect(page.getByRole('button', { name: /^Level 2\.1 · Completed/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Level 3 · Locked/ })).toBeDisabled();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('coffee-preferences')!).restrictedStoryCheckpoint)).toBe(1);
+
+  await page.reload();
+  await openStoryMap(page, /^Promo test campaign/);
+  await expect(page.getByRole('button', { name: /^Level 2\.1 · Completed/ })).toBeEnabled();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Replays', exact: true }).click();
+  await page.getByRole('button', { name: /Level 2\.1/ }).click();
+  const controls = page.getByRole('navigation', { name: 'Replay controls' });
+  await expect(controls.locator('output')).toHaveText('Replay complete.');
+  await controls.getByRole('button', { name: 'Previous turn' }).click();
+  await expect(controls.locator('output')).toHaveText('Turn 1 / 2');
+  await expect.poll(() => page.evaluate(`${scene}.abilityButtons.map(button => button.label.text)`)).toEqual(['4', '4']);
+});

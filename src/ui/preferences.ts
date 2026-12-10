@@ -1,6 +1,6 @@
 import { notifyDataChanged } from './storage';
 import { promoCodePattern } from '../game/levels/promoCode';
-import type { StoryMode } from '../game/levels/story';
+import { getStoryConfig, type StoryMode } from '../game/levels/story';
 export type Language = 'en' | 'ru';
 export const tileStyles = ['beans', 'round-beans'] as const;
 export type TileStyle = typeof tileStyles[number];
@@ -107,7 +107,7 @@ function getStoryStarIndices(key: StarKey): number[] {
   } catch { return []; }
 }
 export function getStoryStars(mode: StoryMode, levelIndex: number): [boolean, boolean, boolean] {
-  if (levelIndex >= getStoryCheckpoint(mode)) return [false, false, false];
+  if (getStoryConfig(mode)?.levels[levelIndex]?.opensWith !== undefined || levelIndex >= getStoryCheckpoint(mode)) return [false, false, false];
   return [
     true,
     !getStoryStarIndices(missingSecondStarKeys[mode]).includes(levelIndex),
@@ -141,6 +141,11 @@ export function saveStoryMilestones(mode: StoryMode, index: number, mask: number
   }
 }
 
+export function isStoryLevelCompleted(mode: StoryMode, index: number): boolean {
+  return getStoryConfig(mode)?.levels[index]?.opensWith === undefined
+    ? index < getStoryCheckpoint(mode) : awardSpeed(getStoryAwards(mode, index), 0) !== undefined;
+}
+
 export function saveStoryCheckpoint(
   storyMode: StoryMode, levelIndex: number, { second, third, fourth = false, blue = second && third, speed = 'normal', ending }: {
     second: boolean; third: boolean; fourth?: boolean; blue?: boolean; speed?: GameSpeed; ending?: number;
@@ -148,13 +153,18 @@ export function saveStoryCheckpoint(
 ): void {
   const checkpoint = getStoryCheckpoint(storyMode);
   const completed = levelIndex - 1;
+  const branch = getStoryConfig(storyMode)?.levels[completed]?.opensWith !== undefined;
   const awards = getStoryAwards(storyMode, completed);
   const earned = 1 | (Number(second) << 1) | (Number(third) << 2) | (Number(fourth) << 3) | (Number(blue) << 4);
-  if (speed !== 'normal' || fourth || ending !== undefined || campaignAwards(storyMode)[completed]) {
+  if (branch || speed !== 'normal' || fourth || ending !== undefined || campaignAwards(storyMode)[completed]) {
     const endings = ending === undefined ? awards.endings : [...new Set([...(awards.endings ?? []), ending])];
     const first = [0, 1, 2, 3].map(star => awardSpeed(awards, star) ?? (earned & (1 << star) ? speed : null));
     pendingAwards[storyMode] = { ...campaignAwards(storyMode),
       [completed]: { ...awards, [speed]: (awards[speed] ?? 0) | earned, first, endings } };
+  }
+  if (branch) {
+    persistPreferences(true);
+    return;
   }
   const missingKey = missingSecondStarKeys[storyMode];
   if (second) {
@@ -342,6 +352,7 @@ const russian: Record<string, string> = {
   'Third star': 'Третья звезда',
   'Fourth star': 'Четвёртая звезда',
   'Turns': 'Ходы',
+  'Taps left': 'Осталось нажатий',
   'Groups': 'Группы',
   'Regenerate': 'Перегенерировать',
   'Enter a group count in this range': 'Введите число групп из этого диапазона',

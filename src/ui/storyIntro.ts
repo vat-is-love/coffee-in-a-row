@@ -1,7 +1,7 @@
 import { BOMB_ITEM, clearAt, COLUMN_CLEAR_ITEM, createFalling, ROW_CLEAR_ITEM, STORY_ITEM } from '../game/logic/falling';
 import { getStoryConfig, type loadStory, type StoryMode } from '../game/levels/story';
 import type { Textures } from 'phaser';
-import { getPreferences, getStoryCheckpoint, t } from './preferences';
+import { getPreferences, isStoryLevelCompleted, t } from './preferences';
 import { showStoryResult } from './storyResult';
 import { hardPuzzleTier, normalPuzzleTier, puzzleTiers } from '../game/logic/puzzleGeneration';
 import { prepareStoryPuzzle, puzzleAwardRules, puzzleDifficultyName } from './storyPuzzle';
@@ -113,7 +113,7 @@ function storyLevelDetails(
     conditions.append(heading);
   }
   conditions.append(stars);
-  const completed = levelIndex < getStoryCheckpoint(mode);
+  const completed = isStoryLevelCompleted(mode, levelIndex);
   if (!stage.singleStar && (completed || thirdStar || stage.createRule)) {
     addSection(t('Third star')).append(storyChallengeHint(thirdStar, completed));
   }

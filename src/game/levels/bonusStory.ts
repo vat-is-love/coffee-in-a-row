@@ -40,24 +40,34 @@ export async function loadBonusStory(code: string): Promise<StoryConfig> {
     const rules = { ...baseRules };
     const levels = [...payload.story.levels];
     const levelReplayRevisions: Record<number, string> = {};
+    const compatibleLevelReplayRevisions: Record<number, string> = {};
+    const branches: (() => void)[] = [];
+    const addLevel = (level: CampaignLevel, rule: StoryRuleFactory, revision: string, compatible?: string) => {
+      if (Object.prototype.hasOwnProperty.call(rules, level.rule) && rules[level.rule] !== rule) {
+        throw Error('Duplicate campaign rule');
+      }
+      rules[level.rule] = rule;
+      levelReplayRevisions[levels.length] = revision;
+      if (compatible) compatibleLevelReplayRevisions[levels.length] = compatible;
+      levels.push(level);
+    };
     for (const source of payload.levels ?? []) {
-      const { level: definition, default: rule } = await importSource<{
+      const { level: definition, default: rule, variants, compatibleReplayRevision: compatible } = await importSource<{
         level: CampaignLevel | CampaignLevel[] | ((levels: readonly StoryConfig['levels'][number][]) => CampaignLevel);
         default: StoryRuleFactory;
+        compatibleReplayRevision?: string;
+        variants?: (levels: readonly StoryConfig['levels'][number][]) => { level: CampaignLevel; rule: StoryRuleFactory }[];
       }>(source);
       const definitionLevels = typeof definition === 'function' ? [definition(levels)] : [definition].flat();
       const revision = await sourceRevision(source);
-      for (const name of new Set(definitionLevels.map(level => level.rule))) {
-        if (Object.prototype.hasOwnProperty.call(rules, name)) throw Error('Duplicate campaign rule');
-        rules[name] = rule;
-      }
-      for (const level of definitionLevels) {
-        levelReplayRevisions[levels.length] = revision;
-        levels.push(level);
-      }
+      for (const level of definitionLevels) addLevel(level, rule, revision, compatible);
+      if (variants) branches.push(() => {
+        for (const branch of variants(levels)) addLevel(branch.level, branch.rule, revision);
+      });
     }
+    branches.forEach(addBranches => addBranches());
     config = { ...payload.story, levels, rules, challenges, replayRevision: await sourceRevision(payload.source),
-      levelReplayRevisions, compatibleReplayRevision };
+      levelReplayRevisions, compatibleLevelReplayRevisions, compatibleReplayRevision };
   } else {
     config = payload;
   }

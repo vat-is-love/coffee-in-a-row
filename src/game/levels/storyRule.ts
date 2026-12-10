@@ -3,7 +3,7 @@ import type { SeededRNG } from '../logic/rng';
 import type { Position } from '../logic/types';
 
 type Clear = ReturnType<typeof clearAt>;
-export type StoryClear = Clear & { shots?: TileMotion[] };
+export type StoryClear = Clear & { shots?: TileMotion[]; arrows?: TileMotion[]; dashes?: TileMotion[] };
 export type RuleEffects = {
   redraw?: Position[];
   flips?: Position[];
@@ -18,6 +18,10 @@ export type StoryRule = {
   checkpoint(): () => void;
   readonly progress: number;
   readonly turns?: number;
+  readonly abilityCharge?: number;
+  readonly abilityCooldown?: number;
+  readonly extraTaps?: number;
+  useAbility?(state: FallingState, index: number): StoryClear | undefined;
   victory?(state: FallingState): {
     endings: [number] | [number, number];
     split?: { ending: number; positions: Position[]; y: number };

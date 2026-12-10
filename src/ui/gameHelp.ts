@@ -3,7 +3,7 @@ import { isStaticBoard } from '../game/logic/falling';
 import { isStoryMode } from '../game/levels/story';
 import { rowsPerLife } from '../game/render/storyLives';
 import { installMenuKeyboard } from './keyboard';
-import { getStoryCheckpoint, t } from './preferences';
+import { isStoryLevelCompleted, t } from './preferences';
 import { puzzleAwardRules } from './storyPuzzle';
 import { storyVictoryCondition } from './storyIntro';
 import { revealedFourthStar, storyStarRules } from './storyStarHelp';
@@ -23,7 +23,7 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
     const stars = document.createElement('section');
     const starsHeading = document.createElement('h2');
     starsHeading.textContent = t('How to earn stars');
-    stars.append(starsHeading, rules.stage.clearBoardSeeds ? puzzleAwardRules(rules.stage.clearBoardSeeds.length) : storyStarRules(rules.stage.thirdStar, rules.hasLives, rules.levelIndex < getStoryCheckpoint(mode),
+    stars.append(starsHeading, rules.stage.clearBoardSeeds ? puzzleAwardRules(rules.stage.clearBoardSeeds.length) : storyStarRules(rules.stage.thirdStar, rules.hasLives, isStoryLevelCompleted(mode, rules.levelIndex),
       rules.stage,
       revealedFourthStar(mode, rules.levelIndex, rules.stage)));
 

@@ -73,11 +73,14 @@ export type StoryConfig = {
   challenges?: Record<string, StoryChallenge>;
   replayRevision?: string;
   levelReplayRevisions?: Record<number, string>;
+  compatibleLevelReplayRevisions?: Record<number, string>;
   compatibleReplayRevision?: string;
   levels: {
     board: { rows: number; cols: number; filledBottomRows: number };
     tileTypes: number;
     numberLabel?: string;
+    opensWith?: number;
+    abilities?: { tile: number; label: StoryText }[];
     rowIntervalMs: number;
     removalDurationMs: number;
     refillAfterRemoval?: boolean;
@@ -161,12 +164,18 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
       return typeof message !== 'string' || !message.trim();
     })) throw new RangeError(`Missing Story text for ${language}`);
   }
-  const stages = levels.map(({ board, tileTypes, numberLabel, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, staticBoard, clearBoardGroups, clearBoardLayouts, clearBoardPaths, clearBoardSeeds, clearBoardLastGroup,
+  const stages = levels.map(({ board, tileTypes, numberLabel, opensWith, abilities, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, staticBoard, clearBoardGroups, clearBoardLayouts, clearBoardPaths, clearBoardSeeds, clearBoardLastGroup,
     delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar, ruleFourthStarText,
     rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText, tileImages, columnTargetImage,
     singleStar, firstStarText, secondStarText, blueStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar }, index) => {
     if (numberLabel !== undefined && (typeof numberLabel !== 'string' || !/^\d+(?:\.\d+)?$/.test(numberLabel))) {
       throw new RangeError('Invalid Story level number');
+    }
+    if (opensWith !== undefined && (!Number.isInteger(opensWith) || opensWith < 0 || opensWith >= index ||
+        levels[opensWith].opensWith !== undefined)) throw new RangeError('Invalid Story branch');
+    if (abilities !== undefined && (!rule || !Array.isArray(abilities) || abilities.length < 1 || abilities.length > 4 ||
+        !abilities.every(ability => ability && extraIcons?.[ability.tile] && ability.label?.en && ability.label?.ru))) {
+      throw new RangeError('Invalid Story abilities');
     }
     const { rows, cols, filledBottomRows } = board;
     const clearBoard = clearBoardGroups !== undefined || clearBoardLayouts !== undefined;
@@ -267,7 +276,7 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
       ? { hint: ruleStar, qualifies: (_grid, progress) => progress === 0 }
       : challengeById(stageChallenge ?? thirdStar);
     const puzzleSeeds = clearBoardLayouts?.map((layouts, tier) => layouts.map((_, index) => index * 4 + tier)) ?? clearBoardSeeds;
-    return { level, numberLabel: storyLevelNumber({ numberLabel }, index), clearBoardSeeds: puzzleSeeds, clearBoardPaths, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, columnTargetImage, deliveryIcon,
+    return { level, opensWith, abilities, numberLabel: storyLevelNumber({ numberLabel }, index), clearBoardSeeds: puzzleSeeds, clearBoardPaths, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, columnTargetImage, deliveryIcon,
       createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar, ruleFourthStarText,
       singleStar, firstStarText, secondStarText, blueStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar };
   });

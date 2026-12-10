@@ -4,7 +4,7 @@ import { version as appVersion } from '../../package.json';
 import { checkApkUpdate, isAndroidApp, supportsApkUpdates, updateGame } from '../pwa';
 import { getStoryConfig, isStoryMode, loadStory, registerBonusStory, storyLevelNumber, storyTitle, victoryEndingStars, type StoryMode } from '../game/levels/story';
 import { loadBonusStory } from '../game/levels/bonusStory';
-import { t, getCampaignPromoCode, getPreferences, getStoryAwards, getStoryCheckpoint, isGameSpeed, speedMarks, resetStoryProgress, saveCampaignPromoCode, savePreferences, tileStyles, type Language, type Mode } from './preferences';
+import { t, getCampaignPromoCode, getPreferences, getStoryAwards, getStoryCheckpoint, isStoryLevelCompleted, isGameSpeed, speedMarks, resetStoryProgress, saveCampaignPromoCode, savePreferences, tileStyles, type Language, type Mode } from './preferences';
 import type { FallingScene } from '../game/scenes/FallingScene';
 import type { GameScene } from '../game/scenes/GameScene';
 import { showGameHelp } from './gameHelp';
@@ -272,9 +272,11 @@ export function installSettings(game: Game): void {
     map.className = 'story-map';
     panel.append(map);
     const debug = storyDebugEnabled();
-    for (let index = count - 1; index >= 0; index--) {
-      const canPreview = index <= completed || (debug && config.levels[index].clearBoardGroups !== undefined);
-      const state = index < completed ? t('Completed') : !canPreview ? t('Locked') : '';
+    const indices = config.levels.map((_, index) => index).reverse().sort((a, b) =>
+      (config.levels[b].opensWith ?? b) - (config.levels[a].opensWith ?? a));
+    for (const index of indices) {
+      const canPreview = (config.levels[index].opensWith ?? index) <= completed || (debug && config.levels[index].clearBoardGroups !== undefined);
+      const state = isStoryLevelCompleted(mode, index) ? t('Completed') : !canPreview ? t('Locked') : '';
       const label = `${t('Level')} ${storyLevelNumber(config.levels[index], index)}`;
       const button = addButton(state ? `${label} · ${state}${canPreview ? '' : ' 🔒'}` : label,
         canPreview ? () => previewStoryLevel(mode, index) : undefined, map);
@@ -293,7 +295,7 @@ export function installSettings(game: Game): void {
     } : undefined);
     const debugLevel = debug ? config.levels.findIndex(level => level.clearBoardGroups !== undefined) : -1;
     const focusLevel = debugLevel >= 0 ? debugLevel : completed;
-    map.children[Math.max(0, count - 1 - focusLevel)].scrollIntoView({ block: 'center' });
+    map.children[Math.max(0, indices.indexOf(Math.min(focusLevel, count - 1)))].scrollIntoView({ block: 'center' });
   }
 
   function previewStoryLevel(mode: StoryMode, index: number): void {

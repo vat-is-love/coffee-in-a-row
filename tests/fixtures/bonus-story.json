@@ -4,6 +4,7 @@
     "en": { "title": "Promo test campaign", "levelComplete": "Stage cleared", "victory": "Story cleared" },
     "ru": { "title": "Тестовая промокампания", "levelComplete": "Этап пройден", "victory": "История пройдена" }
   },
+  "levelModules": ["story-branch.mjs"],
   "levels": [
     {
       "board": { "rows": 6, "cols": 7, "filledBottomRows": 2 },
