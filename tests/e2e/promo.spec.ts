@@ -429,6 +429,8 @@ test('a story branch shares its unlock and ability timer without advancing the m
   if (testInfo.project.use.hasTouch) await page.touchscreen.tap(button.x, button.y);
   else await page.mouse.click(button.x, button.y);
   await expect.poll(() => page.evaluate(`${scene}.abilityButtons.map(button => button.label.text)`)).toEqual(['4', '4']);
+  await page.waitForFunction(`!${scene}.isProcessing`);
+  expect(await page.evaluate(`${scene}.rule.opponentMoves`)).toBe(0);
   await page.keyboard.press('Digit2');
   expect(await page.evaluate(`${scene}.recording.turns.map(turn => turn.slice(1))`)).toEqual([[-3, 0, 0]]);
 

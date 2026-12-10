@@ -1353,9 +1353,10 @@ export class FallingScene extends Scene {
 
   private async remove(pos: Position, incomingItem = this.refillItemRemaining <= 0, ability?: number): Promise<boolean> {
     if (ability === undefined && this.selectRuleTile(pos)) return true;
-    if (!await this.clearTurn(pos, incomingItem, false, ability)) return false;
+    const result = await this.clearTurn(pos, incomingItem, false, ability);
+    if (!result) return false;
     const rule = this.rule;
-    if (rule?.opponentMove && !rule.extraTaps) {
+    if (rule?.opponentMove && !rule.extraTaps && !result.keepTurn) {
       while (!this.gameOver) {
         this.opponentCueSprites.forEach(sprite => sprite.destroy());
         this.opponentCueSprites = [];
@@ -1402,25 +1403,25 @@ export class FallingScene extends Scene {
     if (!this.finishRuleTurn()) this.updateHUD();
   }
 
-  private async clearTurn(pos: Position, incomingItem: boolean, opponent = false, ability?: number): Promise<boolean> {
-    if (this.isProcessing || this.gameOver || this.remaining <= 0) return false;
+  private async clearTurn(pos: Position, incomingItem: boolean, opponent = false, ability?: number): Promise<StoryClear | undefined> {
+    if (this.isProcessing || this.gameOver || this.remaining <= 0) return;
     const usingTool = ability === undefined && !opponent && this.toolArmed;
-    if (!this.state.grid[pos.row] || pos.col >= this.state.grid[pos.row].length) return false;
-    if (usingTool && (!this.toolCharges || !this.rule?.canTarget?.(this.state, pos))) return false;
+    if (!this.state.grid[pos.row] || pos.col >= this.state.grid[pos.row].length) return;
+    if (usingTool && (!this.toolCharges || !this.rule?.canTarget?.(this.state, pos))) return;
     const rule = this.rule;
     const reveal = rule?.revealTile?.bind(rule, this.state);
     const plan = ability === undefined && !opponent ? rule?.planClear?.(this.state, pos) : undefined;
     const result: StoryClear | undefined = ability !== undefined ? rule?.useAbility?.(this.state, ability) :
       rule?.clear?.(this.state, pos, usingTool, opponent) ?? clearAt(this.state, pos, this.level, incomingItem, usingTool ? [pos] : plan?.removed, reveal, plan?.held);
-    if (!result) return false;
+    if (!result) return;
     if (ability !== undefined) {
       this.recording?.turns.push([Math.round(this.elapsed), -3, ability, 0]);
-      if (!result.removed.length && !result.dashes?.length) {
+      if (!result.removed.length) {
         this.state = result.state;
         if (!this.finishRuleTurn()) this.updateHUD();
-        return true;
+        return result;
       }
-    } else if (!result.removed.length) return false;
+    } else if (!result.removed.length) return;
     this.savePuzzleUndo();
     const hint = this.puzzleHint;
     const next = hint?.path[0];
@@ -1467,11 +1468,6 @@ export class FallingScene extends Scene {
     const arrows = result.arrows ?? plan?.arrows;
     if (arrows?.length) await Promise.all(arrows.map(({ from, to }) =>
       this.playArrow(from.col * 64 + 32, from.row * 64 + 32, to)));
-    if (result.dashes?.length) await Promise.all(result.dashes.map(({ from, to }) => {
-      const sprite = this.board[from.row][from.col]!.sprite;
-      this.boardContainer.bringToTop(sprite);
-      return this.animate([sprite], { y: to.row * 64 + 32 }, turnMs * 0.3);
-    }));
     const { shots } = result;
     if (shots?.length) {
       const hitTiles = new Set(shots.map(({ to }) => this.board[to.row][to.col]!.sprite));
@@ -1571,7 +1567,7 @@ export class FallingScene extends Scene {
     this.opponentPlaying = false;
     this.refreshPuzzleHint();
     if (!this.finishRuleTurn(effects)) this.updateHUD();
-    return true;
+    return result;
   }
 
   private updateGoal(removed: (Position & { color: number })[]): void {

@@ -3,7 +3,7 @@ import type { SeededRNG } from '../logic/rng';
 import type { Position } from '../logic/types';
 
 type Clear = ReturnType<typeof clearAt>;
-export type StoryClear = Clear & { shots?: TileMotion[]; arrows?: TileMotion[]; dashes?: TileMotion[] };
+export type StoryClear = Clear & { shots?: TileMotion[]; arrows?: TileMotion[]; keepTurn?: true };
 export type RuleEffects = {
   redraw?: Position[];
   flips?: Position[];
