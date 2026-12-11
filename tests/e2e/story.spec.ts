@@ -197,7 +197,7 @@ for (const campaign of ['Test campaign', 'No-lives test campaign']) {
     await expect(page.getByText('Without lives, winning earns two stars. The third star requires a separate challenge.')).toBeVisible();
     await beginStoryLevel(page, 1);
     await page.waitForFunction(`${scene}?.hearts && !${scene}.isProcessing`);
-    expect(await page.evaluate(`${scene}.hearts.length`)).toBe(0);
+    expect(await page.evaluate(`[${scene}.hasLives, ${scene}.hearts.filter(heart => heart.visible).length]`)).toEqual([false, 3]);
     await page.keyboard.press('Escape');
     const pause = page.getByRole('dialog', { name: 'Game menu' });
     await pause.getByRole('button', { name: 'Level rules' }).click();

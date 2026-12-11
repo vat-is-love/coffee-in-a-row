@@ -3,21 +3,36 @@ import type { SeededRNG } from '../logic/rng';
 import type { Position } from '../logic/types';
 
 type Clear = ReturnType<typeof clearAt>;
-export type StoryClear = Clear & { shots?: TileMotion[]; arrows?: TileMotion[]; keepTurn?: true };
+export type StoryClear = Clear & { shots?: TileMotion[]; arrows?: TileMotion[]; keepTurn?: true; setupOnly?: true };
 export type RuleEffects = {
   redraw?: Position[];
   flips?: Position[];
   moves?: TileMotion[];
   exits?: Position[];
   escapes?: (Position & { replacement: number })[];
-  reveal?: Position & { rows: number; pauseMs: number; travelMs: number; rainbow?: boolean };
+  reveal?: Position & { rows: number; nextRowDelayMs?: number; pauseMs: number; travelMs: number; rainbow?: boolean };
+};
+
+export type HudMarkers = {
+  count: number;
+  tile?: number;
+  symbol?: 'heart' | 'skull';
+  columns?: number;
+  right?: boolean;
+  square?: boolean;
+  shown?: number;
+  done?: number;
+  spent?: number;
+  locked?: boolean;
+  final?: boolean;
+  states?: readonly ('done' | 'lost' | 'hidden' | 'shown')[];
 };
 
 export type StoryRule = {
   /** Capture mutable rule data so a replay can restore this turn. */
   checkpoint(): () => void;
   readonly progress: number;
-  readonly turns?: number;
+  readonly hudMarkers?: readonly HudMarkers[];
   readonly abilityCharge?: number;
   readonly abilityCooldown?: number;
   readonly extraTaps?: number;

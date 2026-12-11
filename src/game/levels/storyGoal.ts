@@ -13,7 +13,7 @@ export type StoryIcon = ({ glyph: string } | { path: string }) & {
 export type StoryGoal =
   | { kind: 'groups'; size: number; count: number }
   | { kind: 'columns'; columns: number[]; health: number; glyph: string }
-  | { kind: 'uncover'; rows: number; hiddenRows?: number; count: number; glyph: string }
+  | { kind: 'uncover'; rows: number; hiddenRows?: number; count: number; glyph: string; icon?: StoryIcon }
   | { kind: 'colors'; quotas: number[]; reward: StoryIcon }
   | { kind: 'recruits'; count: number; icon: StoryIcon };
 
@@ -32,7 +32,7 @@ export function goalTarget(goal: StoryGoal, { rows, cols }: { rows: number; cols
       const hiddenRows = goal.hiddenRows ?? goal.rows;
       if (positive(goal.rows) && goal.rows <= rows && positive(hiddenRows) && hiddenRows <= goal.rows &&
           positive(goal.count) && goal.count <= hiddenRows * cols &&
-          validGlyph(goal.glyph)) return goal.count;
+          validGlyph(goal.glyph) && (!goal.icon || validStoryIcon(goal.icon))) return goal.count;
       break;
     }
     case 'colors':
@@ -78,7 +78,9 @@ export function createStoryGoal(goal: StoryGoal, rows: number, cols: number, see
     }
     cells.forEach((cell, i) => covered.set(cell, i >= firstCandidate && i < endOfSelection));
   }
+  const targets = [...covered].filter(([, hidden]) => hidden).map(([cell]) => cell);
   return {
+    get foundTargets() { return targets.map(cell => !covered.has(cell)); },
     get progress() { return progress; },
     get groupColors(): readonly number[] { return groupColors; },
     health, covered, colors,

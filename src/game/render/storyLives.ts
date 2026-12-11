@@ -5,7 +5,7 @@ export const rowsPerLife = 20;
 const heartSize = 22;
 const textureSize = heartSize * 2;
 
-function heartTexture(scene: Scene, filled: boolean): string {
+export function heartTexture(scene: Scene, filled: boolean): string {
   const key = filled ? 'story-heart-fill' : 'story-heart-outline';
   if (scene.textures.exists(key)) return key;
   const texture = scene.textures.createCanvas(key, textureSize, textureSize)!;

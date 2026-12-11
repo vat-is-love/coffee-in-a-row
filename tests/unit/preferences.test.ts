@@ -192,3 +192,28 @@ test('removing the original camp preserves the armoured camp and finale progress
   }
   expect(JSON.parse(stored).restrictedStoryThirdStars).toEqual([8, 10, 11]);
 });
+
+test('old meadow results merge the main stage and 9.2 without using 9.1', async () => {
+  let raw = JSON.stringify({
+    wittershamLayoutVersion: 1, restrictedStoryCheckpoint: 9,
+    restrictedStoryMissingSecondStars: [8],
+    storyAwards: { 'bonus-story': {
+      8: { normal: 1, endings: [0] },
+      12: { meditative: 31, endings: [3] },
+      13: { thoughtful: 7, endings: [1, 2] },
+    } },
+  });
+  vi.stubGlobal('localStorage', {
+    getItem: () => raw,
+    setItem: (_key: string, value: string) => { raw = value; },
+  });
+  vi.stubGlobal('document', { documentElement: { lang: '' } });
+  const preferences = await import('../../src/ui/preferences');
+  const awards = preferences.getStoryAwards('bonus-story', 8);
+  expect(awards).toMatchObject({ normal: 1, thoughtful: 7, meditative: 0, endings: [0, 1, 2] });
+  expect(preferences.getStoryCheckpoint('bonus-story')).toBe(9);
+  expect(preferences.getStoryStars('bonus-story', 8)).toEqual([true, true, true]);
+  preferences.savePreferences({ language: 'en', vibration: false });
+  expect(Object.keys(JSON.parse(raw).storyAwards['bonus-story'])).toEqual(['8']);
+  expect(preferences.getStoryAwards('bonus-story', 8)).toEqual(awards);
+});

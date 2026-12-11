@@ -72,6 +72,39 @@ function readStoredPreferences() {
         moveIndex(Number(key)).map(index => [index, award])));
     }
   }
+  if (saved.wittershamLayoutVersion === 1 && saved.wittershamMeadowVersion === undefined) {
+    const awards = saved.storyAwards?.['bonus-story'];
+    if (awards && typeof awards === 'object') {
+      const level = 8;
+      const base: Awards | undefined = awards[level];
+      const branch: Awards | undefined = awards[13];
+      if (branch) {
+        const thirdKey = thirdStarKeys['bonus-story'];
+        const blueKey = blueThirdStarKeys['bonus-story'];
+        const missingKey = missingSecondStarKeys['bonus-story'];
+        const completed = saved.restrictedStoryCheckpoint > level;
+        const hasStar = (key: StarKey) => Array.isArray(saved[key]) && saved[key].includes(level);
+        const legacy = Number(completed) | (Number(completed && !hasStar(missingKey)) << 1) |
+          (Number(hasStar(thirdKey)) << 2) | (Number(hasStar(blueKey)) << 4);
+        const original = { ...base, normal: (base?.normal ?? 0) | legacy };
+        const merged: Awards = {
+          ...original,
+          endings: [...new Set([...(original.endings ?? []), ...(branch.endings ?? [])])],
+          first: [0, 1, 2, 3].map(star => awardSpeed(original, star) ?? awardSpeed(branch, star) ?? null),
+        };
+        for (const speed of awardSpeeds) merged[speed] = (original[speed] ?? 0) | (branch[speed] ?? 0);
+        awards[level] = merged;
+        const earned = awardSpeeds.reduce((mask, speed) => mask | (merged[speed] ?? 0), 0);
+        if (earned & 1) saved.restrictedStoryCheckpoint = Math.max(saved.restrictedStoryCheckpoint ?? 0, level + 1);
+        for (const [key, present] of [[thirdKey, earned & 4], [blueKey, earned & 16], [missingKey, !(earned & 2)]] as const) {
+          const previous = Array.isArray(saved[key]) ? saved[key] : [];
+          saved[key] = [...previous.filter((index: number) => index !== level), ...(present ? [level] : [])];
+        }
+      }
+      delete awards[12];
+      delete awards[13];
+    }
+  }
   return saved;
 }
 try {
@@ -238,6 +271,7 @@ function persistPreferences(preserveStoredPreferences = false, campaignPromoCode
       roundCampaignTiles: undefined,
       largeStoryLayoutVersion: 1,
       wittershamLayoutVersion: 1,
+      wittershamMeadowVersion: 1,
       storyCheckpoint, campaignPromoCode,
       ...checkpoints,
       ...stars
@@ -352,6 +386,8 @@ const russian: Record<string, string> = {
   'Third star': 'Третья звезда',
   'Fourth star': 'Четвёртая звезда',
   'Turns': 'Ходы',
+  'Player moves': 'Ходы игрока',
+  'Rows fallen': 'Выпало рядов',
   'Taps left': 'Осталось нажатий',
   'Groups': 'Группы',
   'Regenerate': 'Перегенерировать',

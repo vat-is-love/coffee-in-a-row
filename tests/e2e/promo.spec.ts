@@ -274,7 +274,7 @@ test('story stages mark critical targets, award stars, schedule items, and recru
   expect(oldTexture).toMatch(/^tile-[0-2]$/);
   expect(await page.evaluate(`${scene}.board[0][${col}].sprite.texture.key`)).toBe('stage-icon-6');
   expect(await page.evaluate(full)).toBe(true);
-  expect(await page.evaluate(`[${scene}.state.rowsAdded, ${scene}.timerText.text]`)).toEqual([0, '']);
+  expect(await page.evaluate(`[${scene}.state.rowsAdded, ${scene}.timerText.text]`)).toEqual([0, 'Player moves: 2']);
   await page.evaluate(`
     ${scene}.state.grid = [[0,6,2,0],[1,2,1,2],[0,2,0,1],[1,2,0,2]];
     ${scene}.renderBoard();
