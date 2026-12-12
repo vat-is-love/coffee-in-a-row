@@ -101,7 +101,7 @@ test('packaged tile images use the small-screen variant and fall back to desktop
     return [before, size()];
   })()`);
   const sourceSize = smallScreen ? 64 : 160;
-  expect(tileSizes).toEqual([[sourceSize, sourceSize, 64, 64], [64, 64, 64, 64]]);
+  expect(tileSizes).toEqual([[sourceSize, sourceSize, 64, 64], [sourceSize, sourceSize, 64, 64]]);
   const targets = await page.evaluate(`Array.from(window.__GAME__.scene.getScene('FallingScene').columnTargets.values(),
     target => [target.texture.key, target.width, target.displayWidth, target.visible])`);
   expect(targets).toEqual(Array(2).fill(['stage-column-target', sourceSize, 52, true]));
@@ -360,7 +360,7 @@ test('a packaged story tool can be disabled in the no-lives setting', { tag: '@s
   expect(await page.evaluate(`[${scene}.toolCharges, ${scene}.toolArmed, !!${scene}.toolIcon]`)).toEqual([0, false, false]);
 });
 
-test('a revealed tile holds its column until the escape animation finishes', { tag: '@story' }, async ({ page }) => {
+test('an escape lets players replace a queued move on the settled board', { tag: '@story' }, async ({ page, hasTouch }) => {
   await page.addInitScript(() => {
     localStorage.setItem('coffee-preferences', JSON.stringify({
       language: 'en', campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b', restrictedStoryCheckpoint: 4
@@ -374,22 +374,56 @@ test('a revealed tile holds its column until the escape animation finishes', { t
   await page.evaluate(`
     const stage = ${scene};
     stage.level = { ...stage.level, refillAfterRemoval: false };
-    stage.state.grid = [[-1,1,-1,-1], [-1,0,-1,-1], [-1,0,-1,-1], [-1,-1,1,-1]];
-    stage.state.nextRow = [0, 0, 0, 0];
+    stage.state.grid = [[-1,1,-1,-1], [-1,0,-1,-1], [-1,0,-1,-1], [-1,-1,0,-1]];
+    stage.state.nextRow = [2, 1, 0, 2];
+    stage.state.seed = 846;
     stage.selected = { row: 1, col: 1 };
     stage.rule = {
       progress: 0,
       planClear: () => ({ removed: [{ row: 1, col: 1 }, { row: 2, col: 1 }], held: { row: 1, col: 1, tile: 10 } }),
-      afterClear: () => ({ reveal: { row: 1, col: 1, rows: 1, pauseMs: 200, travelMs: 250 } }),
-      afterReveal: () => [{ row: 3, col: 2 }],
+      afterClear: () => {
+        delete stage.rule.planClear;
+        delete stage.rule.afterClear;
+        return { reveal: { row: 1, col: 1, rows: 3, pauseMs: 200, travelMs: 250, nextRowDelayMs: 1000 } };
+      },
+      afterReveal: () => {
+        stage.jumpGrid = JSON.stringify(stage.state.grid);
+        return [{ row: 3, col: 2 }, { row: 0, col: 0 }, { row: 3, col: 1 }];
+      },
     };
     stage.renderBoard();
+    stage.layout();
   `);
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(`${scene}.state.grid[1][1] === 10 && !${scene}.board[1][1].sprite.visible`);
-  expect(await page.evaluate(`${scene}.state.grid.map(row => row[1])`)).toEqual([1, 10, -1, -1]);
-  await page.waitForFunction(`!${scene}.isProcessing && ${scene}.state.rowsAdded === 1`);
-  expect(await page.evaluate(`${scene}.state.grid.map(row => row[1])`)).toEqual([-1, -1, -1, 1]);
+  const tapTile = async (row: number, col: number) => {
+    const { x, y } = await page.evaluate(`
+      (() => {
+        const stage = ${scene};
+        const canvas = stage.game.canvas.getBoundingClientRect();
+        return {
+          x: canvas.left + stage.boardContainer.x + ${col * 64 + 32} * stage.boardContainer.scaleX,
+          y: canvas.top + stage.boardContainer.y + ${row * 64 + 32} * stage.boardContainer.scaleY
+        };
+      })()
+    `);
+    if (hasTouch) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+  };
+  await tapTile(1, 1);
+  await page.waitForFunction(`${scene}.settlingPreview?.grid[3][1] === 1 && ${scene}.state.rowsAdded === 0`);
+  await tapTile(3, 2);
+  expect(await page.evaluate(`${scene}.pendingTile?.col`)).toBe(2);
+
+  await page.waitForFunction(`${scene}.jumpGrid && ${scene}.isProcessing`);
+  expect(await page.evaluate(`[${scene}.state.rowsAdded, ${scene}.pendingTile?.col]`)).toEqual([3, 2]);
+  await page.evaluate(`void (${scene}.firstQueuedTile = ${scene}.pendingTile)`);
+  await tapTile(3, 1);
+  expect(await page.evaluate(`${scene}.pendingTile?.col`)).toBe(1);
+  await page.evaluate(`void (${scene}.replacementTile = ${scene}.pendingTile)`);
+  await page.waitForFunction(`${scene}.boardContainer.list.filter(object => object.type === 'Arc').length >= 28`, undefined, { timeout: 3000 });
+  expect(await page.evaluate(`JSON.stringify(${scene}.state.grid)`)).toBe(await page.evaluate(`${scene}.jumpGrid`));
+
+  await page.waitForFunction(`!${scene}.isProcessing && !${scene}.replacementTile.sprite.active`);
+  expect(await page.evaluate(`${scene}.firstQueuedTile.sprite.active`)).toBe(true);
 });
 
 test('a story branch shares its unlock and ability timer without advancing the main route', { tag: '@story' }, async ({ page }, testInfo) => {

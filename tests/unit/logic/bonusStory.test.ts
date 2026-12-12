@@ -6,7 +6,8 @@ import fixture from '../../fixtures/bonus-story.json';
 vi.mock('@game/levels/story-challenges.mjs', () => import('../../fixtures/story-challenges.mjs'));
 
 it('opens an encrypted campaign only with its code and keeps the code out of the request', async () => {
-  const legacyStory = { ...fixture, levels: fixture.levels.filter(level => !level.rule && !level.tileImages) };
+  const { levelIconImages: _levelIconImages, ...legacyFixture } = fixture;
+  const legacyStory = { ...legacyFixture, levels: fixture.levels.filter(level => !level.rule && !level.tileImages) };
   const code = randomBytes(16);
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-128-gcm', code, iv);

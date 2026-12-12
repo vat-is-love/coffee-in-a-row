@@ -40,6 +40,9 @@ function encryptBonusStory(source: string, code: string): Buffer {
     level.tileImages = level.tileImages?.map(packageImage);
     if (level.columnTargetImage !== undefined) level.columnTargetImage = packageImage(level.columnTargetImage);
   }
+  for (const icons of Object.values(story.levelIconImages ?? {})) {
+    for (const [tile, file] of Object.entries(icons)) icons[Number(tile)] = packageImage(file);
+  }
   if (story.levels.some(level => level.rule) && !existsSync(rules)) throw Error('Missing restricted campaign rules.');
   const payload = existsSync(rules) || levels.length
     ? JSON.stringify({ story, source: existsSync(rules) ? readFileSync(rules, 'utf8') : '', levels })

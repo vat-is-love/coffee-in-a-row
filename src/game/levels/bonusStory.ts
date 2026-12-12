@@ -72,7 +72,10 @@ export async function loadBonusStory(code: string): Promise<StoryConfig> {
     config = payload;
   }
   loadStory(config);
-  await prepareStoryTileImages(config.levels.flatMap(({ tileImages, columnTargetImage }) =>
-    columnTargetImage ? [...(tileImages ?? []), columnTargetImage] : tileImages ?? []));
+  await prepareStoryTileImages([
+    ...config.levels.flatMap(({ tileImages, columnTargetImage }) =>
+      columnTargetImage ? [...(tileImages ?? []), columnTargetImage] : tileImages ?? []),
+    ...Object.values(config.levelIconImages ?? {}).flatMap(icons => Object.values(icons))
+  ]);
   return config;
 }

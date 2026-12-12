@@ -69,6 +69,8 @@ export type StoryConfig = {
   backgroundColor?: string;
   thirdStar?: string;
   withoutLives?: boolean;
+  levelIconImages?: Record<string, Record<number, StoryTileImage>>;
+  boardBoundaries?: Record<string, [number[], number[]]>;
   rules?: Record<string, StoryRuleFactory>;
   challenges?: Record<string, StoryChallenge>;
   replayRevision?: string;
@@ -153,7 +155,7 @@ export function storyLevelNumber(level: { numberLabel?: string } | undefined, in
   return level?.numberLabel ?? String(index + 1);
 }
 
-export function loadStory({ levels, messages, backgroundColor, thirdStar, withoutLives = false, rules, challenges }: StoryConfig) {
+export function loadStory({ levels, messages, backgroundColor, thirdStar, withoutLives = false, rules, challenges, boardBoundaries, levelIconImages }: StoryConfig) {
   if (!Array.isArray(levels) || !levels.length) throw new RangeError('Story must contain at least one level');
   if (backgroundColor !== undefined && (typeof backgroundColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(backgroundColor))) {
     throw new RangeError('Invalid Story background color');
@@ -275,9 +277,16 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
     const challenge: StoryChallenge | undefined = ruleStar
       ? { hint: ruleStar, qualifies: (_grid, progress) => progress === 0 }
       : challengeById(stageChallenge ?? thirdStar);
+    const displayNumber = storyLevelNumber({ numberLabel }, index);
+    const iconImages = levelIconImages?.[displayNumber];
+    if (iconImages && Object.entries(iconImages).some(([tile, image]) =>
+      !/^-?\d+$/.test(tile) || !Number.isSafeInteger(Number(tile)) || !validTileImage(image))) {
+      throw new RangeError('Invalid Story icon image');
+    }
     const puzzleSeeds = clearBoardLayouts?.map((layouts, tier) => layouts.map((_, index) => index * 4 + tier)) ?? clearBoardSeeds;
-    return { level, opensWith, abilities, numberLabel: storyLevelNumber({ numberLabel }, index), clearBoardSeeds: puzzleSeeds, clearBoardPaths, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, columnTargetImage, deliveryIcon,
-      createRule, extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar, ruleFourthStarText,
+    return { level, opensWith, abilities, numberLabel: displayNumber, iconImages, clearBoardSeeds: puzzleSeeds, clearBoardPaths, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, columnTargetImage, deliveryIcon,
+      createRule, boardBoundary: rule && boardBoundaries && Object.prototype.hasOwnProperty.call(boardBoundaries, rule) ? boardBoundaries[rule] : undefined,
+      extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar, ruleFourthStarText,
       singleStar, firstStarText, secondStarText, blueStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar };
   });
   return { stages, messages, withoutLives };

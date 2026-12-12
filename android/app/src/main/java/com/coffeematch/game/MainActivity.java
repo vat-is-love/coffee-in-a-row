@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(Color.rgb(26, 26, 46));
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " CoffeeBackup/2 CoffeeHaptics/1 CoffeeUpdater/1 CoffeeExit/1 CoffeeAPK/" + BuildConfig.VERSION_NAME + "." + BuildConfig.VERSION_CODE);
+        settings.setUserAgentString(settings.getUserAgentString() + " CoffeeBackup/2 CoffeeBackupFile/1 CoffeeHaptics/1 CoffeeUpdater/1 CoffeeExit/1 CoffeeAPK/" + BuildConfig.VERSION_NAME + "." + BuildConfig.VERSION_CODE);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -240,6 +240,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == LocalBackup.REQUEST_ACCESS) backup.onAccessResult();
+        if (requestCode == LocalBackup.REQUEST_IMPORT) backup.onImportResult(resultCode, data);
         if (requestCode == ApkUpdater.REQUEST_INSTALL_ACCESS) updater.onInstallAccessResult();
     }
 

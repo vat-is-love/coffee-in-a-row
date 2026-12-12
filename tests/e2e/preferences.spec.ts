@@ -39,6 +39,7 @@ test('language and vibration apply without resetting the board and persist on re
 
 test('keyboard navigation returns after using the mouse in menus', { tag: ['@preferences', '@classic'] }, async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue without a file' }).click();
   const heading = page.getByRole('heading', { name: 'Coffee Match' });
   const competitive = page.getByRole('button', { name: 'Competitive mode' });
   await expect(heading).toBeFocused();

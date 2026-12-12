@@ -127,6 +127,7 @@ export class FallingScene extends Scene {
   private columnTargetTexture?: Textures.CanvasTexture;
   private tileHealthOverlay?: GameObjects.Graphics;
   private tileMarkerOverlay?: GameObjects.Graphics;
+  private boardBoundary?: GameObjects.Graphics;
   private markedTiles: TileView[] = [];
   private opponentCuePosition?: Position;
   private opponentCueSprites: GameObjects.Image[] = [];
@@ -509,12 +510,21 @@ export class FallingScene extends Scene {
     this.boardContainer.add([surface, this.danger]);
     this.createGoalOverlay();
     this.renderBoard();
+    this.boardBoundary = this.storyStage?.boardBoundary ? this.add.graphics().setAlpha(0.48) : undefined;
+    if (this.boardBoundary) this.boardContainer.add(this.boardBoundary);
+    this.drawBoardBoundary();
     this.tileHealthOverlay = this.rule?.tileHealth ? this.add.graphics() : undefined;
     if (this.tileHealthOverlay) this.boardContainer.add(this.tileHealthOverlay);
     this.drawTileHealth();
     this.tileMarkerOverlay = this.rule?.markedTiles ? this.add.graphics() : undefined;
     if (this.tileMarkerOverlay) this.boardContainer.add(this.tileMarkerOverlay);
     this.syncTileMarkers();
+    const lockedRow = this.rule?.lockedBoardRow;
+    if (this.withoutLives && lockedRow !== undefined) {
+      for (let col = 0; col < this.level.board.cols; col++) {
+        drawHudLock(this, this.boardContainer, col * 64 + 32, lockedRow * 64 + 32, 1.4);
+      }
+    }
     this.opponentCueSprites = this.opponentCuePosition ? this.makeOpponentCue(this.opponentCuePosition, 0) : [];
     this.opponentCueSprites.forEach(sprite => sprite.setAlpha(0.7));
     this.createBoardFooter();
@@ -535,6 +545,49 @@ export class FallingScene extends Scene {
   private renderBoard(): void {
     this.board.flat().forEach(tile => tile?.sprite.destroy());
     this.board = this.state.grid.map((row, r) => row.map((color, c) => color < 0 ? null : this.makeTile(r, c, color)));
+  }
+
+  private drawBoardBoundary(): void {
+    const boundary = this.boardBoundary;
+    const sides = this.storyStage?.boardBoundary;
+    if (!boundary || !sides) return;
+    const [allies, enemies] = sides;
+    const sideOf = (tile: number | undefined) => tile === undefined ? 0 :
+      allies.includes(tile) ? 1 : enemies.includes(tile) ? -1 : 0;
+    const { grid } = this.state;
+    const sideAt = (row: number, col: number) => sideOf(grid[row]?.[col]);
+    const separates = (a: number, b: number) => a * b === -1;
+    const { rows, cols } = this.level.board;
+    const radius = 8;
+    const thickness = 4.5;
+    boundary.clear().fillStyle(0xffeac4).lineStyle(thickness, 0xffeac4);
+    for (let row = 0; row <= rows; row++) {
+      for (let col = 0; col <= cols; col++) {
+        const nw = sideAt(row - 1, col - 1);
+        const ne = sideAt(row - 1, col);
+        const sw = sideAt(row, col - 1);
+        const se = sideAt(row, col);
+        const left = separates(nw, sw);
+        const right = separates(ne, se);
+        const up = separates(nw, ne);
+        const down = separates(sw, se);
+        const x = col * 64;
+        const y = row * 64;
+        if (right) boundary.lineBetween(x + radius, y, x + 64 - radius, y);
+        if (down) boundary.lineBetween(x, y + radius, x, y + 64 - radius);
+        if (left !== right && up !== down) {
+          const dx = right ? 1 : -1;
+          const dy = down ? 1 : -1;
+          boundary.beginPath().arc(x + dx * radius, y + dy * radius, radius,
+            -dy * Math.PI / 2, dx === 1 ? Math.PI : 0, dx === dy).strokePath();
+        } else {
+          if (left && right) boundary.lineBetween(x - radius, y, x + radius, y);
+          else if (left || right) boundary.fillCircle(x + (right ? radius : -radius), y, thickness / 2);
+          if (up && down) boundary.lineBetween(x, y - radius, x, y + radius);
+          else if (up || down) boundary.fillCircle(x, y + (down ? radius : -radius), thickness / 2);
+        }
+      }
+    }
   }
 
   private syncTileMarkers(): void {
@@ -595,15 +648,18 @@ export class FallingScene extends Scene {
       const source = typeof image === 'string' ? image : smallScreen ? image.mobile : image.desktop;
       return createStoryTileTexture(this.textures, key, source);
     };
+    for (const [tile, image] of Object.entries(stage?.iconImages ?? {})) {
+      this.storyIcons.set(Number(tile), createImage(`stage-icon-${tile}`, image));
+    }
     const add = (icon: StoryIcon | undefined, index: number) => {
-      if (!icon) return;
+      if (!icon || this.storyIcons.has(index)) return;
       const texture = this.textures.createCanvas(`stage-icon-${index}`, 64, 64)!;
       drawStoryIcon(texture, icon);
       this.storyIcons.set(index, texture);
     };
     if (stage?.tileImages) {
       stage.tileImages.forEach((image, index) => {
-        this.storyIcons.set(index, createImage(`stage-icon-${index}`, image));
+        if (!this.storyIcons.has(index)) this.storyIcons.set(index, createImage(`stage-icon-${index}`, image));
       });
     } else stage?.icons?.forEach(add);
     if (stage?.columnTargetImage) this.columnTargetTexture = createImage('stage-column-target', stage.columnTargetImage);
@@ -757,7 +813,8 @@ export class FallingScene extends Scene {
     const { previewNextRow, allowEarlyDrop } = this.level.incomingRows;
     const available = Math.max(1, height - (this.playback ? 287 : 196) - this.extraHudHeight);
     const columnTargetSpace = this.columnTargets.size ? (this.columnTargetTexture ? 80 : 60) : 0;
-    const previewSpace = (previewNextRow ? 84 : 0) + columnTargetSpace;
+    const revealSpace = previewNextRow && this.rule?.afterReveal ? 48 : 0;
+    const previewSpace = (previewNextRow ? 84 : 0) + columnTargetSpace + revealSpace;
     const footerSpace = this.stageTool || this.storyStage?.footerIcon || this.storyStage?.abilities ? 72 : 0;
     const contentHeight = boardHeight + 12 + previewSpace + footerSpace;
     const scale = Math.min(1.15, (width - 24) / (boardWidth + 24), available / contentHeight);
@@ -1031,7 +1088,7 @@ export class FallingScene extends Scene {
       if (tile === this.pendingTile) position = { row: r, col };
     }));
     if (!position) return;
-    const removal = findRemoval(grid, position);
+    const removal = this.rule?.planClear?.({ ...this.state, grid }, position, true).removed ?? findRemoval(grid, position);
     if (!removal.length) return;
     this.pendingOutline.lineStyle(2, 0xe4cfad, 0.55);
     removal.forEach(({ row, col }) => {
@@ -1555,6 +1612,7 @@ export class FallingScene extends Scene {
       await this.spinAway(removed.map(tile => tile.sprite), turnMs * 0.48);
     }
     removed.forEach(tile => tile.sprite.destroy());
+    this.boardBoundary?.clear();
     if (this.rule?.covered) this.drawGoalOverlay();
     const goalProgressBefore = this.goal?.progress ?? 0;
     this.updateGoal(result.removed.map((cell, index) => ({ ...cell, color: removedTiles[index] })));
@@ -1619,6 +1677,8 @@ export class FallingScene extends Scene {
     }
     this.state = result.state;
     this.settlingPreview = null;
+    if (this.boardBoundary) this.boardContainer.bringToTop(this.boardBoundary);
+    this.drawBoardBoundary();
     this.syncTileMarkers();
     if (effects) await this.applyRuleEffects(effects);
     if (effects?.reveal) await this.playRuleReveal(effects.reveal);
@@ -1925,40 +1985,17 @@ export class FallingScene extends Scene {
 
   private async playRuleReveal(reveal: NonNullable<RuleEffects['reveal']>): Promise<void> {
     const { row, col, rows, pauseMs, travelMs, rainbow, nextRowDelayMs } = reveal;
-    const { sprite: held } = this.board[row][col]!;
-    this.boardContainer.bringToTop(held);
-    if (!rows || nextRowDelayMs === undefined) await this.wait(pauseMs);
-    else this.remaining = Infinity;
-    for (let i = 0; i < rows; i++) {
-      const result = addFallingRow(this.state, this.level, true, reveal);
-      if (!result.added.length) break;
-      await this.animateFallingRow(result, i === 0 && nextRowDelayMs !== undefined, nextRowDelayMs !== undefined);
-      this.boardContainer.bringToTop(held);
-    }
+    const { sprite: revealed } = this.board[row][col]!;
+    this.boardContainer.bringToTop(revealed);
     if (rows) {
+      this.remaining = Infinity;
+      this.board[row][col] = null;
+      this.boardContainer.setDepth(11);
+      await this.animate([revealed], { y: -108, displayWidth: 44, displayHeight: 44 }, travelMs);
+    } else {
       await this.wait(pauseMs);
-      const { sprite } = this.makeTile(row, col, this.state.grid[row][col]);
-      held.setVisible(false);
-      for (const target of this.rule?.afterReveal?.(this.state) ?? []) {
-        let lastX = sprite.x, lastY = sprite.y;
-        await this.animate([sprite], {
-          x: target.col * 64 + 32, y: target.row * 64 + 32,
-          onUpdate: () => {
-            if (this.reducedMotion || Math.hypot(sprite.x - lastX, sprite.y - lastY) < 7) return;
-            lastX = sprite.x;
-            lastY = sprite.y;
-            const color = rainbow ? Display.Color.HSVToRGB((this.time.now % 420) / 420, 0.8, 1).color : 0xffffff;
-            const trail = this.add.circle(lastX, lastY, 7, color, 0.65);
-            this.boardContainer.addAt(trail, this.boardContainer.getIndex(sprite));
-            this.tweens.add({ targets: trail, alpha: 0, scale: 0.3, duration: 140, onComplete: () => trail.destroy() });
-          }
-        }, travelMs);
-        const marked = this.board[target.row][target.col];
-        if (marked && this.rule?.markedTiles) this.markedTiles.push(marked);
-      }
-      sprite.destroy();
+      revealed.destroy();
     }
-    held.destroy();
     const result = releaseHeldTile(this.state, reveal);
     const board = this.board.map(cells => cells.map((): TileView | null => null));
     const survivors = result.motions.map(({ from, to }) => {
@@ -1977,24 +2014,70 @@ export class FallingScene extends Scene {
     for (const { tile, to } of survivors) Object.assign(tile, to);
     this.board = board;
     this.state = result.state;
-    if (rows && nextRowDelayMs !== undefined) {
-      this.extraRowDelay = nextRowDelayMs / this.timeScale;
+    this.settlingPreview = null;
+    if (rows) {
+      for (let i = 0; i < rows; i++) {
+        const result = addFallingRow(this.state, this.level, true);
+        if (!result.added.length) break;
+        await this.animateFallingRow(result, true);
+      }
+      await this.wait(pauseMs);
+      const trail: GameObjects.Arc[] = [];
+      const trailSpacing = 8;
+      const maxTrailParticles = 28;
+      let lastX = revealed.x;
+      let lastY = revealed.y;
+      const leaveTrail = () => {
+        const dx = revealed.x - lastX;
+        const dy = revealed.y - lastY;
+        const distance = Math.hypot(dx, dy);
+        if (distance < trailSpacing) return;
+        const color = rainbow ? Display.Color.HSVToRGB((this.time.now % 420) / 420, 0.8, 1).color : 0xffffff;
+        for (let offset = trailSpacing; offset <= distance; offset += trailSpacing) {
+          lastX += dx * trailSpacing / distance;
+          lastY += dy * trailSpacing / distance;
+          const particle = this.add.circle(lastX, lastY, 7, color);
+          this.boardContainer.addAt(particle, this.boardContainer.getIndex(revealed));
+          trail.push(particle);
+          if (trail.length > maxTrailParticles) trail.shift()!.destroy();
+        }
+        trail.forEach((particle, index) => {
+          const strength = 1 - (trail.length - 1 - index) / maxTrailParticles;
+          particle.setAlpha(0.65 * strength).setScale(0.3 + 0.7 * strength);
+        });
+      };
+      this.boardContainer.bringToTop(revealed);
+      const targets = this.rule?.afterReveal?.(this.state) ?? [];
+      for (const target of targets) {
+        await this.animate([revealed], {
+          x: target.col * 64 + 32, y: target.row * 64 + 32,
+          onUpdate: this.reducedMotion ? undefined : leaveTrail
+        }, travelMs);
+        const marked = this.board[target.row][target.col];
+        if (marked && this.rule?.markedTiles) this.markedTiles.push(marked);
+      }
+      revealed.destroy();
+      if (trail.length) this.tweens.add({
+        targets: trail, alpha: 0, duration: 140 * this.animationScale,
+        onComplete: () => trail.forEach(particle => particle.destroy())
+      });
+      if (this.reducedMotion) await this.wait(targets.length * travelMs * this.animationScale);
+      this.boardContainer.setDepth(0);
+      this.extraRowDelay = (nextRowDelayMs ?? 0) / this.timeScale;
       this.remaining = rowInterval(this.state.rowsAdded, this.level) + this.previewHold + this.extraRowDelay;
     }
-    this.rule?.afterRevealSettled?.(result.motions);
     this.syncTileMarkers();
-    this.settlingPreview = null;
     this.createHUD();
   }
 
-  private async animateFallingRow(result: ReturnType<typeof addFallingRow>, instant = false, pausePreview = false): Promise<RuleEffects | void> {
+  private async animateFallingRow(result: ReturnType<typeof addFallingRow>, pausePreview = false): Promise<RuleEffects | void> {
     const { nextRow: incoming, grid, delivered } = this.state;
     this.state = { ...result.state, grid: grid.map(row => [...row]), delivered };
     this.extraRowDelay = 0;
     // Start the next interval when the row is released, including its fall time.
     this.remaining = pausePreview ? Infinity : rowInterval(this.state.rowsAdded, this.level) + this.previewHold;
     const tiles = result.added.map(pos => {
-      const tile = this.makeTile(pos.row, pos.col, incoming[pos.col], instant ? undefined : -52);
+      const tile = this.makeTile(pos.row, pos.col, incoming[pos.col], -52);
       this.state.grid[pos.row][pos.col] = incoming[pos.col];
       this.board[pos.row][pos.col] = tile;
       return tile;
@@ -2003,7 +2086,7 @@ export class FallingScene extends Scene {
     this.refreshCursor();
     const deliveries = result.deliveries.map(({ from }) => this.board[from.row][from.col]!);
     this.removingTiles = new Set(deliveries);
-    const animations = instant ? [] : tiles.map(tile => this.animate([tile.sprite], { y: tile.row * 64 + 32 }, 280));
+    const animations = tiles.map(tile => this.animate([tile.sprite], { y: tile.row * 64 + 32 }, 280));
     if (result.buff) {
       const { row, col, tile } = result.buff;
       animations.push(this.flipTile(this.board[row][col]!, tile, () => {

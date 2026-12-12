@@ -56,6 +56,7 @@ export type StoryRule = {
   readonly puzzleFinalColor?: number;
   readonly rainbowMark?: boolean;
   readonly markedTiles?: readonly Position[];
+  readonly lockedBoardRow?: number;
   revealTile?(state: FallingState, position: Position): number | undefined;
   canTarget?(state: FallingState, position: Position): boolean;
   tileHealth?(state: FallingState): (Position & { hp: number; maxHp: number })[];
@@ -73,7 +74,6 @@ export type StoryRule = {
   afterRow?(state: FallingState, result: ReturnType<typeof addFallingRow>): RuleEffects | void;
   afterOverflow?(result: ReturnType<typeof recoverOverflow>): (RuleEffects & { held?: Position & { tile: number } }) | void;
   afterReveal?(state: FallingState): Position[];
-  afterRevealSettled?(motions: TileMotion[]): void;
 };
 
 export type StoryRuleFactory = (state: FallingState, helpers: {

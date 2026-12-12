@@ -23,11 +23,13 @@ import java.util.concurrent.Executors;
 /** Explicit opt-in, fixed public folder; no folder picker, account or Google service. */
 final class LocalBackup {
     static final int REQUEST_ACCESS = 702;
+    static final int REQUEST_IMPORT = 703;
     private static final int LIMIT = 4 * 1024 * 1024;
     private final MainActivity activity;
     private final SharedPreferences preferences;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private String permissionId;
+    private String importId;
     private boolean enabling;
     private boolean prepared;
     private volatile boolean closed;
@@ -63,6 +65,15 @@ final class LocalBackup {
             id = request.getString("id");
             if (id.length() > 100) throw new IllegalArgumentException();
             String action = request.getString("action");
+            if ("import".equals(action)) {
+                if (enabling || importId != null) throw new IllegalStateException("busy");
+                Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*");
+                importId = id;
+                try { activity.startActivityForResult(picker, REQUEST_IMPORT); }
+                catch (RuntimeException exception) { importId = null; throw exception; }
+                return;
+            }
             if ("enable".equals(action)) {
                 if (enabling) throw new IllegalStateException("busy");
                 enabling = true;
@@ -146,17 +157,35 @@ final class LocalBackup {
 
     private boolean exists(File file) { return file.exists() || new File(file.getPath() + ".bak").exists(); }
 
+    void onImportResult(int resultCode, Intent data) {
+        String id = importId;
+        importId = null;
+        if (id == null) return;
+        Uri uri = resultCode == Activity.RESULT_OK && data != null ? data.getData() : null;
+        io.execute(() -> {
+            try {
+                if (uri == null) { reply(id, new JSONObject().put("cancelled", true)); return; }
+                if (!"content".equals(uri.getScheme())) throw new SecurityException("invalid-document");
+                try (InputStream stream = activity.getContentResolver().openInputStream(uri)) {
+                    reply(id, new JSONObject().put("contents", read(stream)));
+                }
+            } catch (Exception exception) { fail(id, "backup-import-failed"); }
+        });
+    }
+
     private String read(File file) throws Exception {
-        try (InputStream input = new AtomicFile(file).openRead();
-             ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) {
-                if (bytes.size() + count > LIMIT) throw new java.io.IOException("too-large");
-                bytes.write(buffer, 0, count);
-            }
-            return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+        try (InputStream input = new AtomicFile(file).openRead()) { return read(input); }
+    }
+
+    private String read(InputStream input) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            if (bytes.size() + count > LIMIT) throw new java.io.IOException("too-large");
+            bytes.write(buffer, 0, count);
         }
+        return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private void put(File file, String raw) throws Exception {

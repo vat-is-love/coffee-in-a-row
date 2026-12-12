@@ -2,8 +2,8 @@ import { Display, type GameObjects, type Scene } from 'phaser';
 import type { HudMarkers } from '../levels/storyRule';
 import { heartTexture } from './storyLives';
 
-export function drawHudLock(scene: Scene, parent: GameObjects.Container, x: number, y: number): void {
-  const lock = scene.add.graphics().setPosition(x, y - 3).setScale(0.68);
+export function drawHudLock(scene: Scene, parent: GameObjects.Container, x: number, y: number, scale = 0.68): void {
+  const lock = scene.add.graphics().setPosition(x, y - 3).setScale(scale);
   lock.lineStyle(4, 0xffffff).beginPath().arc(0, -4, 4, Math.PI, 0).strokePath();
   lock.lineStyle(2, 0x777982).beginPath().arc(0, -4, 4, Math.PI, 0).strokePath();
   lock.fillStyle(0x777982).fillRoundedRect(-7, -4, 14, 11, 2);

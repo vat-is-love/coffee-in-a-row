@@ -1,5 +1,6 @@
 import { installMenuKeyboard, keyActivates, keyDirection } from './keyboard';
-import { backupControls, installBackupControls, refreshBackupStatus } from './backup';
+import { backupControls, installBackupControls, offerBackupSetup, refreshBackupStatus } from './backup';
+import { keepBackupSetupOpen } from './backupSetup';
 import { version as appVersion } from '../../package.json';
 import { checkApkUpdate, isAndroidApp, supportsApkUpdates, updateGame } from '../pwa';
 import { getStoryConfig, isStoryMode, loadStory, registerBonusStory, storyLevelNumber, storyTitle, victoryEndingStars, type StoryMode } from '../game/levels/story';
@@ -93,8 +94,32 @@ export function installSettings(game: Game): void {
     return button;
   }
 
-  function mainMenu(): void {
+  function languageControl(label: string): string {
+    return `<label class="preference-option">${label}
+      <select name="language">
+        <option value="en" lang="en"${getPreferences().language === 'en' ? ' selected' : ''}>English</option>
+        <option value="ru" lang="ru"${getPreferences().language === 'ru' ? ' selected' : ''}>Русский</option>
+      </select>
+    </label>`;
+  }
+
+  function changeLanguage(language: Language): void {
+    keepBackupSetupOpen();
+    savePreferences({ ...getPreferences(), language });
+    game.events.emit('language-changed');
+  }
+
+  panel.addEventListener('change', event => {
+    const field = event.target;
+    if (!(field instanceof HTMLSelectElement) || !field.matches('.backup-setup [name="language"]')) return;
+    changeLanguage(field.value as Language);
+    mainMenu(true);
+  });
+
+  function mainMenu(focusLanguage?: boolean): void {
     showScreen('Coffee Match');
+    const heading = panel.querySelector('h1')!;
+    void offerBackupSetup(heading, languageControl('Language / Язык'), focusLanguage === true);
     addButton(t('Competitive mode'), competitiveMenu);
     addButton(t('Story mode'), storyMenu);
     addButton(t('Replays'), () => replayMenu());
@@ -317,9 +342,7 @@ export function installSettings(game: Game): void {
       ${inGame ? `<button class="settings-close" type="button" data-close-settings aria-label="${t('Close settings')}">×</button>
       <h1 id="settings-title">${t('Settings')}</h1>` : ''}
       <p data-app-version>${t('Version')}: ${appVersion.endsWith('.0-local') ? `${appVersion.slice(0, -8)} (${t('local build')})` : appVersion}</p>
-      <label class="preference-option">${t('Language')}
-        <select name="language"><option value="en">English</option><option value="ru">Русский</option></select>
-      </label>
+      ${languageControl(t('Language'))}
       <label class="preference-option">${t('Coffee bean style')}
         <select name="tileStyle">
           <option value="beans">${t('Coffee beans')}</option>
@@ -348,7 +371,6 @@ export function installSettings(game: Game): void {
       <p data-update-status role="status"></p>` : ''}
       ${backupControls()}`;
     const preferences = getPreferences();
-    settings.querySelector<HTMLSelectElement>('[name="language"]')!.value = preferences.language;
     settings.querySelector<HTMLSelectElement>('[name="tileStyle"]')!.value = preferences.tileStyle;
     settings.querySelector<HTMLSelectElement>('[name="gameSpeed"]')!.value = preferences.gameSpeed;
     settings.querySelector<HTMLInputElement>('[name="vibration"]')!.checked = preferences.vibration;
@@ -420,8 +442,7 @@ export function installSettings(game: Game): void {
     if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) return;
     const preferences = getPreferences();
     if (field instanceof HTMLSelectElement && field.name === 'language') {
-      savePreferences({ ...preferences, language: field.value as Language });
-      game.events.emit('language-changed');
+      changeLanguage(field.value as Language);
       renderSettings(dialog.open);
       if (!dialog.open) {
         panel.querySelector('h1')!.textContent = t('Settings');
