@@ -5,7 +5,10 @@
     "ru": { "title": "Тестовая промокампания", "levelComplete": "Этап пройден", "victory": "История пройдена" }
   },
   "levelModules": ["story-branch.mjs"],
-  "levelIconImages": { "2": { "3": "icons/game_size/test-tile.webp" } },
+  "levelIconImages": {
+    "1": { "-5": "icons/game_size/test-tile.webp" },
+    "2": { "3": "icons/game_size/test-tile.webp" }
+  },
   "levels": [
     {
       "board": { "rows": 6, "cols": 7, "filledBottomRows": 2 },

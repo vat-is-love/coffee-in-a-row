@@ -32,6 +32,7 @@ type TileView = Position & { sprite: GameObjects.Image };
 const previewHoldMs = 150;
 const columnTargetImageSize = 52;
 const maxLifeCharge = storyLives * rowsPerLife;
+const goalPopupTile = -5;
 const powerUps = new Map((Object.keys(BUFF_TILES) as (keyof typeof BUFF_TILES)[])
   .map(name => [BUFF_TILES[name], name] as const));
 
@@ -666,7 +667,7 @@ export class FallingScene extends Scene {
     for (const [index, icon] of Object.entries(stage?.extraIcons ?? {})) add(icon, Number(index));
     add(stage?.footerIcon, -2);
     add(stage?.tool?.icon, -3);
-    if (stage?.goal?.kind === 'uncover') add(stage.goal.icon ?? { color: '#e4cfad', glyph: stage.goal.glyph }, -5);
+    if (stage?.goal?.kind === 'uncover') add(stage.goal.icon ?? { color: '#e4cfad', glyph: stage.goal.glyph }, goalPopupTile);
     add(stage?.opponentCue, -4);
     add(stage?.deliveryIcon, STORY_ITEM);
     if (stage?.goal?.kind === 'colors') add(stage.goal.reward, -1);
@@ -916,7 +917,7 @@ export class FallingScene extends Scene {
     const stage = this.storyStage;
     const strips: HudMarkers[] = [...(this.rule?.hudMarkers ?? [])];
     if (stage?.goal?.kind === 'uncover' && this.goal) {
-      strips.push({ count: stage.target, tile: -5, states: this.goal.foundTargets.map(found => found ? 'done' : 'shown') });
+      strips.push({ count: stage.target, tile: goalPopupTile, states: this.goal.foundTargets.map(found => found ? 'done' : 'shown') });
     }
     if (this.level.delivery && 'firstClear' in this.level.delivery && stage) {
       strips.push({ count: stage.target, tile: STORY_ITEM, square: true,
@@ -1700,6 +1701,7 @@ export class FallingScene extends Scene {
 
   private updateGoal(removed: (Position & { color: number })[]): void {
     if (!this.goal) return;
+    const groupCount = this.goal.groupColors.length;
     const { hits, found } = this.goal.clear(removed);
     this.updateGroupMarkers();
     this.drawGoalOverlay();
@@ -1710,13 +1712,20 @@ export class FallingScene extends Scene {
         this.tweens.add({ targets: target, x: target.x + 5, duration: 65, yoyo: true });
       }
     } else if (config?.kind === 'uncover') {
-      for (const { row, col } of found) {
-        const icon = this.add.image(col * 64 + 32, row * 64 + 32, this.tileTexture(-5)).setDisplaySize(40, 40);
-        this.boardContainer.add(icon);
-        this.tweens.add({ targets: icon, y: icon.y - (this.reducedMotion ? 0 : 22), alpha: 0,
-          duration: 420, onComplete: () => icon.destroy() });
-      }
+      for (const cell of found) this.playGoalPopup(cell);
+    } else if (config?.kind === 'groups' && this.goal.groupColors.length > groupCount && this.storyIcons.has(goalPopupTile)) {
+      this.playGoalPopup({
+        row: removed.reduce((sum, cell) => sum + cell.row, 0) / removed.length,
+        col: removed.reduce((sum, cell) => sum + cell.col, 0) / removed.length
+      });
     }
+  }
+
+  private playGoalPopup({ row, col }: Position): void {
+    const icon = this.add.image(col * 64 + 32, row * 64 + 32, this.tileTexture(goalPopupTile)).setDisplaySize(40, 40);
+    this.boardContainer.add(icon);
+    this.tweens.add({ targets: icon, y: icon.y - (this.reducedMotion ? 0 : 22), alpha: 0,
+      duration: 420, onComplete: () => icon.destroy() });
   }
 
   private updateGroupMarkers(): void {

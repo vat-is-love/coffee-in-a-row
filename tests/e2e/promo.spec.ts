@@ -138,7 +138,7 @@ test('resetting an unlocked campaign clears only its progress and stars', { tag:
   expect(Object.keys(saved).filter(key => key.startsWith('restrictedStory'))).toEqual([]);
 });
 
-test('group goal circles become miniatures of the cleared tiles', { tag: '@story' }, async ({ page }) => {
+test('group goals show a reward above the clear and keep cleared tiles in the HUD', { tag: '@story' }, async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
@@ -154,6 +154,8 @@ test('group goal circles become miniatures of the cleared tiles', { tag: '@story
   const scene = "window.__GAME__.scene.getScene('FallingScene')";
   const markers = () => page.evaluate(`${scene}.groupMarkers.map(({ empty, tile }) =>
     empty.visible && !tile.visible ? 'empty' : !empty.visible && tile.visible ? tile.texture.key : 'invalid')`);
+  const rewardPositions = () => page.evaluate(`${scene}.boardContainer.list
+    .filter(sprite => sprite.texture?.key === 'stage-icon--5').map(sprite => [sprite.x, sprite.y])`);
   const clearGroup = async (size: number, color: number) => {
     await page.evaluate(`
       ${scene}.state.grid.forEach(row => row.fill(-1));
@@ -172,7 +174,9 @@ test('group goal circles become miniatures of the cleared tiles', { tag: '@story
   await clearGroup(2, 1);
   await clearGroup(2, 1);
   expect(await markers()).toEqual(Array(4).fill('empty'));
+  expect(await rewardPositions()).toEqual([]);
   await clearGroup(6, 1);
+  expect(await rewardPositions()).toEqual([[192, 352]]);
   expect(await markers()).toEqual(['stage-icon-1', 'stage-icon-1', 'empty', 'empty']);
   await page.setViewportSize({ width: 360, height: 640 });
   await page.waitForFunction(`${scene}.scale.displaySize.width === 360`);
