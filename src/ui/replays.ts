@@ -44,11 +44,12 @@ export function replayFingerprint(value: unknown): string {
 
 export function replayRevision(config: StoryConfig, level: number): string {
   const stage = config.levels[level];
-  const revisionStage = stage?.tileImages || stage?.columnTargetImage || stage?.goalPopupSize ? { ...stage } : stage;
+  const revisionStage = stage?.tileImages || stage?.columnTargetImage || stage?.goalPopupSize || stage?.goalPopupDurationMs ? { ...stage } : stage;
   if (revisionStage !== stage && revisionStage) {
     delete revisionStage.tileImages;
     delete revisionStage.columnTargetImage;
     delete revisionStage.goalPopupSize;
+    delete revisionStage.goalPopupDurationMs;
   }
   return replayFingerprint([revisionStage, config.thirdStar, config.withoutLives, config.levelReplayRevisions?.[level] ?? config.replayRevision]);
 }

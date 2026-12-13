@@ -217,3 +217,52 @@ test('old meadow results merge the main stage and 9.2 without using 9.1', async 
   expect(Object.keys(JSON.parse(raw).storyAwards['bonus-story'])).toEqual(['8']);
   expect(preferences.getStoryAwards('bonus-story', 8)).toEqual(awards);
 });
+
+test('story achievements require a qualifying victory and every available star', async () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value)
+  });
+  vi.stubGlobal('document', { documentElement: { lang: '' } });
+  const { registerBonusStory, stories } = await import('../../src/game/levels/story');
+  const prefs = await import('../../src/ui/preferences');
+  const { unlockEligibleStoryAchievements } = await import('../../src/ui/achievements');
+  const text = { en: 'Test', ru: 'Тест' };
+  const base = stories['story-large'];
+  const mode = 'bonus-story';
+  registerBonusStory({
+    ...base,
+    levels: [
+      { ...base.levels[0], rule: 'test-rule', thirdStar: 'test-third', milestoneStar: { mask: 3, hint: text } },
+      { ...base.levels[0], singleStar: true }
+    ],
+    achievements: [
+      { id: 'test-no-abilities', title: text, description: text, condition: 'noAbilities', rule: 'test-rule' },
+      { id: 'test-all-stars', title: text, description: text, condition: 'allStars' }
+    ]
+  });
+
+  unlockEligibleStoryAchievements(mode);
+  unlockEligibleStoryAchievements(mode, 1);
+  expect(prefs.getStoryAchievements()).toEqual({});
+  unlockEligibleStoryAchievements(mode, 0);
+  expect(prefs.getStoryAchievements()).toEqual({ 'test-no-abilities': true });
+
+  prefs.saveStoryCheckpoint(mode, 1, { second: true, third: true, blue: false });
+  prefs.saveStoryCheckpoint(mode, 2, { second: false, third: false });
+  prefs.saveStoryRun(mode, undefined, 7);
+  unlockEligibleStoryAchievements(mode);
+  expect(prefs.getStoryAchievements()['test-all-stars']).toBeUndefined();
+
+  prefs.saveStoryCheckpoint(mode, 1, { second: true, third: true, blue: true });
+  unlockEligibleStoryAchievements(mode);
+  expect(prefs.getStoryAchievements()['test-all-stars']).toBeUndefined();
+
+  prefs.saveStoryMilestones(mode, 0, 3, 3, 'thoughtful');
+  unlockEligibleStoryAchievements(mode);
+  prefs.markStoryAchievementsSeen(['test-no-abilities', 'test-all-stars']);
+  prefs.resetStoryProgress(mode);
+  prefs.savePreferences({ language: 'ru', vibration: false });
+  expect(prefs.getStoryAchievements()).toEqual({ 'test-no-abilities': false, 'test-all-stars': false });
+});

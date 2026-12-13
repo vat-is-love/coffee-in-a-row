@@ -48,6 +48,25 @@ test('a promo code unlocks a hidden story and survives a reload', { tag: ['@pref
   expect(downloads).toEqual(['', '', '']);
 });
 
+test('the achievements menu shows locked trophies and keeps earned trophies after reload', { tag: '@story' }, async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('coffee-preferences')) return;
+    localStorage.setItem('coffee-preferences', JSON.stringify({
+      language: 'en', campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b',
+      storyAchievements: { 'test-marker-no-abilities': true }
+    }));
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Achievements · New', exact: true }).click();
+  const earned = page.getByRole('article').filter({ hasText: 'Marker challenge' });
+  const locked = page.getByRole('article').filter({ hasText: 'Every test star' });
+  await expect(earned).toContainText('Unlocked achievement');
+  await expect(locked).toContainText('Locked achievement');
+  await page.reload();
+  await page.getByRole('button', { name: 'Achievements', exact: true }).click();
+  await expect(earned).toContainText('Unlocked achievement');
+});
+
 test('campaign silhouettes are fixed independently of the bean style', { tag: ['@story', '@preferences'] }, async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('coffee-preferences', localStorage.getItem('coffee-preferences') ??
@@ -152,6 +171,7 @@ test('group goals show a reward above the clear and keep cleared tiles in the HU
   await beginStoryLevel(page, 1);
 
   const scene = "window.__GAME__.scene.getScene('FallingScene')";
+  await page.evaluate(`void (${scene}.storyStage.goalPopupDurationMs = 850)`);
   const markers = () => page.evaluate(`${scene}.groupMarkers.map(({ empty, tile }) =>
     empty.visible && !tile.visible ? 'empty' : !empty.visible && tile.visible ? tile.texture.key : 'invalid')`);
   const rewardPositions = () => page.evaluate(`${scene}.boardContainer.list
@@ -189,6 +209,25 @@ test('group goals show a reward above the clear and keep cleared tiles in the HU
   expect(await markers()).toEqual(['stage-icon-1', 'stage-icon-1', 'stage-icon-0', 'stage-icon-2']);
   await result.getByRole('button', { name: 'Play again', exact: true }).click();
   await expect.poll(markers).toEqual(Array(4).fill('empty'));
+
+  expect(await page.evaluate(`
+    (() => {
+      const stage = ${scene};
+      stage.storyStage.goalPopupDurationMs = 850;
+      stage.reducedMotion = false;
+      stage.playGoalPopup({ row: 2, col: 2 });
+      const popup = stage.boardContainer.list.at(-1);
+      stage.testGoalPopup = popup;
+      return stage.tweens.getTweensOf(popup)[0].data[0].duration;
+    })()
+  `)).toBe(850);
+  await page.waitForFunction(`
+    (() => {
+      const popup = ${scene}.testGoalPopup;
+      return popup.active && (popup.preFX?.list[0]?.x > 0 || popup.texture.context?.filter?.includes('blur('));
+    })()
+  `);
+  await page.waitForFunction(`!${scene}.testGoalPopup.active`);
 });
 
 test('story stages mark critical targets, award stars, schedule items, and recruit from cleared groups', { tag: '@story' }, async ({ page }) => {
@@ -378,7 +417,7 @@ test('an escape lets players replace a queued move on the settled board', { tag:
   await page.evaluate(`
     const stage = ${scene};
     stage.level = { ...stage.level, refillAfterRemoval: false };
-    stage.state.grid = [[-1,1,-1,-1], [-1,0,-1,-1], [-1,0,-1,-1], [-1,-1,0,-1]];
+    stage.state.grid = [[-1,1,-1,11], [-1,0,-1,-1], [-1,0,-1,-1], [-1,-1,0,-1]];
     stage.state.nextRow = [2, 1, 0, 2];
     stage.state.seed = 846;
     stage.selected = { row: 1, col: 1 };
@@ -388,7 +427,7 @@ test('an escape lets players replace a queued move on the settled board', { tag:
       afterClear: () => {
         delete stage.rule.planClear;
         delete stage.rule.afterClear;
-        return { reveal: { row: 1, col: 1, rows: 3, pauseMs: 200, travelMs: 250, nextRowDelayMs: 1000 } };
+        return { reveal: { row: 1, col: 1, rows: 3, clearTiles: [11], pauseMs: 200, travelMs: 250, nextRowDelayMs: 1000 } };
       },
       afterReveal: () => {
         stage.jumpGrid = JSON.stringify(stage.state.grid);
@@ -412,8 +451,10 @@ test('an escape lets players replace a queued move on the settled board', { tag:
     if (hasTouch) await page.touchscreen.tap(x, y);
     else await page.mouse.click(x, y);
   };
+  await page.evaluate(`void (${scene}.escapeBonus = ${scene}.board[0][3])`);
   await tapTile(1, 1);
   await page.waitForFunction(`${scene}.settlingPreview?.grid[3][1] === 1 && ${scene}.state.rowsAdded === 0`);
+  expect(await page.evaluate(`${scene}.escapeBonus.sprite.active`)).toBe(false);
   await tapTile(3, 2);
   expect(await page.evaluate(`${scene}.pendingTile?.col`)).toBe(2);
 

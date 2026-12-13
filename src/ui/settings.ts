@@ -1,3 +1,4 @@
+import { unlockEligibleStoryAchievements } from './achievements';
 import type { StoryRun } from './storyRun';
 import { installMenuKeyboard, keyActivates, keyDirection } from './keyboard';
 import { backupControls, installBackupControls, offerBackupSetup, refreshBackupStatus } from './backup';
@@ -6,7 +7,7 @@ import { version as appVersion } from '../../package.json';
 import { checkApkUpdate, isAndroidApp, supportsApkUpdates, updateGame } from '../pwa';
 import { getStoryConfig, isStoryMode, loadStory, registerBonusStory, storyLevelNumber, storyTitle, victoryEndingStars, type StoryMode } from '../game/levels/story';
 import { loadBonusStory } from '../game/levels/bonusStory';
-import { t, getCampaignPromoCode, getPreferences, getStoryAwards, getStoryCheckpoint, getStoryRunProgress, startStoryRun, isStoryLevelCompleted, isGameSpeed, speedMarks, resetStoryProgress, saveCampaignPromoCode, savePreferences, tileStyles, type Language, type Mode } from './preferences';
+import { t, getCampaignPromoCode, getPreferences, getStoryAwards, getStoryAchievements, markStoryAchievementsSeen, getStoryCheckpoint, getStoryRunProgress, startStoryRun, isStoryLevelCompleted, isGameSpeed, speedMarks, resetStoryProgress, saveCampaignPromoCode, savePreferences, tileStyles, type Language, type Mode } from './preferences';
 import type { FallingScene } from '../game/scenes/FallingScene';
 import type { GameScene } from '../game/scenes/GameScene';
 import { showGameHelp } from './gameHelp';
@@ -130,11 +131,60 @@ export function installSettings(game: Game): void {
       panel.append(settings);
       renderSettings(false);
     });
-    addButton(t('Achievements'));
+    const achievementsButton = addButton(t('Achievements'), () => void achievementsMenu());
+    if (Object.values(getStoryAchievements()).includes(true)) {
+      achievementsButton.append(' •');
+      achievementsButton.setAttribute('aria-label', t('Achievements · New'));
+    }
     addButton(t('About the authors'));
     if (/\bCoffeeExit\/1\b/.test(navigator.userAgent)) {
       addButton(t('Exit'), () => window.prompt('coffee-exit'));
     }
+  }
+
+  async function achievementsMenu(): Promise<void> {
+    showScreen(t('Achievements'), mainMenu);
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    panel.append(status);
+
+    const code = getCampaignPromoCode();
+    if (code && !isStoryMode('bonus-story')) {
+      status.textContent = t('Loading campaign…');
+      try {
+        const config = await loadBonusStory(code);
+        if (code === getCampaignPromoCode()) registerBonusStory(config);
+      } catch {
+        status.textContent = t('Could not load the campaign. Try again.');
+        return;
+      }
+    }
+    if (!status.isConnected) return;
+
+    const modes = ['shady-souls', 'story-large', 'bonus-story'] as const;
+    for (const mode of modes) unlockEligibleStoryAchievements(mode);
+    const entries = modes.flatMap(mode => getStoryConfig(mode)?.achievements ?? []);
+    if (!entries.length) {
+      status.textContent = t('No achievements available yet.');
+      return;
+    }
+    status.remove();
+    const earned = getStoryAchievements();
+    const { language } = getPreferences();
+    for (const achievement of entries) {
+      const unlocked = Object.prototype.hasOwnProperty.call(earned, achievement.id);
+      const card = document.createElement('article');
+      card.className = 'achievement';
+      const title = document.createElement('h2');
+      title.textContent = achievement.title[language];
+      const condition = document.createElement('p');
+      condition.textContent = achievement.description[language];
+      const state = document.createElement('small');
+      state.textContent = t(unlocked ? 'Unlocked achievement' : 'Locked achievement');
+      card.append(title, condition, state);
+      panel.append(card);
+    }
+    markStoryAchievementsSeen(entries.map(achievement => achievement.id));
   }
 
   function replayMenu(message = ''): HTMLElement {

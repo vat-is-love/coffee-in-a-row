@@ -1,3 +1,4 @@
+import { unlockEligibleStoryAchievements } from '../../ui/achievements';
 import type { StoryRun } from '../../ui/storyRun';
 import { keyActivates, keyDirection, moveBoardCursor } from '../../ui/keyboard';
 import { installPauseMask } from '../render/pauseMask';
@@ -7,7 +8,7 @@ import { createHud, openGameMenu } from '../render/hud';
 import { configureDisplayCamera } from '../render/display';
 import { createStoryLives, heartTexture, renderStoryLives, rowsPerLife, storyLives } from '../render/storyLives';
 import { awardSpeed, gameSpeeds, getPreferences, getStoryAwards, saveStoryCheckpoint, saveStoryMilestones, saveStoryRun, startStoryRun, getStoryRunProgress, t, vibrate } from '../../ui/preferences';
-import { Scene, GameObjects, Input, Display, type Textures } from 'phaser';
+import { Scene, GameObjects, Input, Display, Utils, type Textures } from 'phaser';
 import { fallingLevel, isStaticBoard, createFalling, clearAt, ensureGroup, findGroup, findRemoval, addFallingRow, recoverOverflow, releaseHeldTile, rowInterval, ROW_CLEAR_ITEM, COLUMN_CLEAR_ITEM, BOMB_ITEM, STORY_ITEM, RECRUIT_TILE, BUFF_TILES, turnDuration, type FallingLevel, type FallingState } from '../logic/falling';
 import { getStoryConfig, isStoryMode, loadStory, storyTitle, victoryEndingStars, type StoryChallenge, type StoryChallengeEvent, type StoryMode, type StoryTileImage } from '../levels/story';
 import type { Position } from '../logic/types';
@@ -87,6 +88,7 @@ export class FallingScene extends Scene {
   private levelIndex = 0;
   private cleared = 0;
   private buffUsed = false;
+  private abilityUsed = false;
   private challengeProgress = 0;
   private secretProgress = 0;
   private speed = getPreferences().gameSpeed;
@@ -249,7 +251,7 @@ export class FallingScene extends Scene {
     this.opponentPlaying = false;
     this.opponentCuePosition = undefined;
     this.cleared = 0;
-    this.buffUsed = false;
+    this.buffUsed = this.abilityUsed = false;
     this.challengeProgress = this.secretProgress = 0;
     this.supportsLives = this.rule ? !!this.storyStage?.ruleLives :
       !this.level.refillAfterRemoval && !isStaticBoard(this.level) && (mode === 'zen' || !!this.storyStage);
@@ -1561,6 +1563,7 @@ export class FallingScene extends Scene {
       rule?.clear?.(this.state, pos, usingTool, opponent) ?? clearAt(this.state, pos, this.level, incomingItem, usingTool ? [pos] : plan?.removed, reveal, plan?.held);
     if (!result) return;
     if (ability !== undefined) {
+      this.abilityUsed = true;
       this.recording?.turns.push([Math.round(this.elapsed), -3, ability, 0]);
       if (!result.removed.length) {
         if (!result.setupOnly) this.playerMoves++;
@@ -1755,8 +1758,35 @@ export class FallingScene extends Scene {
     const size = this.storyStage?.goalPopupSize ?? 40;
     const icon = this.add.image(col * 64 + 32, row * 64 + 32, this.tileTexture(goalPopupTile)).setDisplaySize(size, size);
     this.boardContainer.add(icon);
-    this.tweens.add({ targets: icon, y: icon.y - (this.reducedMotion ? 0 : 22), alpha: 0,
-      duration: 420, onComplete: () => icon.destroy() });
+    const duration = this.storyStage?.goalPopupDurationMs;
+    const blur = duration && !this.reducedMotion ? icon.preFX?.addBlur(0, 0, 0) : undefined;
+    const source = icon.texture.getSourceImage() as HTMLCanvasElement;
+    const padding = 12;
+    const canvas = duration && !this.reducedMotion && !blur
+      ? this.textures.createCanvas(Utils.String.UUID(), source.width + padding * 2, source.height + padding * 2)
+      : undefined;
+    if (canvas) {
+      icon.setTexture(canvas.key).setDisplaySize(size * canvas.width / source.width, size * canvas.height / source.height);
+      icon.once('destroy', () => this.textures.remove(canvas));
+    }
+    const updateBlur = () => {
+      const radius = 3 * (1 - icon.alpha);
+      if (blur) blur.x = blur.y = radius;
+      if (canvas) {
+        const ctx = canvas.context;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.filter = `blur(${radius}px)`;
+        ctx.drawImage(source, padding, padding);
+        canvas.refresh();
+      }
+    };
+    if (canvas) updateBlur();
+    this.tweens.add({
+      targets: icon, y: icon.y - (this.reducedMotion ? 0 : 22), alpha: 0,
+      duration: duration ?? 420, ease: duration ? 'Sine.easeInOut' : 'Linear',
+      onUpdate: blur || canvas ? updateBlur : undefined,
+      onComplete: () => icon.destroy()
+    });
   }
 
   private updateGroupMarkers(): void {
@@ -1900,6 +1930,9 @@ export class FallingScene extends Scene {
           lives: this.withoutLives ? 0 : this.storyRun.lives + 1
         });
       }
+    }
+    if (!this.playback && !this.debugClearBoard) {
+      unlockEligibleStoryAchievements(mode, this.abilityUsed ? undefined : this.levelIndex);
     }
     if (split) {
       let stopped = false;
@@ -2073,7 +2106,7 @@ export class FallingScene extends Scene {
   }
 
   private async playRuleReveal(reveal: NonNullable<RuleEffects['reveal']>): Promise<void> {
-    const { row, col, rows, pauseMs, travelMs, rainbow, nextRowDelayMs } = reveal;
+    const { row, col, rows, pauseMs, travelMs, rainbow, nextRowDelayMs, clearTiles } = reveal;
     const { sprite: revealed } = this.board[row][col]!;
     this.boardContainer.bringToTop(revealed);
     if (rows) {
@@ -2085,7 +2118,20 @@ export class FallingScene extends Scene {
       await this.wait(pauseMs);
       revealed.destroy();
     }
-    const result = releaseHeldTile(this.state, reveal);
+    const cleared = clearTiles ? this.state.grid.flatMap((cells, row) => cells.flatMap((tile, col) =>
+      clearTiles.includes(tile) ? [{ row, col }] : [])) : [];
+    if (cleared.length) {
+      const tiles = cleared.map(({ row, col }) => this.board[row][col]!);
+      tiles.forEach(tile => this.removingTiles.add(tile));
+      if (this.pendingTile && this.removingTiles.has(this.pendingTile)) {
+        this.pendingTile = null;
+        this.drawPendingOutline();
+      }
+      await this.animate(tiles.map(tile => tile.sprite), { alpha: 0, displayWidth: 0, displayHeight: 0 }, 180);
+      tiles.forEach(tile => tile.sprite.destroy());
+      for (const { row, col } of cleared) this.board[row][col] = null;
+    }
+    const result = releaseHeldTile(this.state, reveal, cleared);
     const board = this.board.map(cells => cells.map((): TileView | null => null));
     const survivors = result.motions.map(({ from, to }) => {
       const tile = this.board[from.row][from.col]!;

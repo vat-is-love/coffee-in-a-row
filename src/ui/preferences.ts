@@ -271,6 +271,29 @@ export function getCampaignPromoCode(): string | undefined {
 export function saveCampaignPromoCode(code: string): boolean {
   return persistPreferences(true, code);
 }
+const pendingAchievements: Record<string, boolean> = {};
+
+export function getStoryAchievements(): Record<string, boolean> {
+  let saved: unknown;
+  try { saved = readStoredPreferences().storyAchievements; } catch { /* Storage may be unavailable. */ }
+  const entries = saved && typeof saved === 'object' && !Array.isArray(saved) ? Object.entries(saved) : [];
+  return { ...Object.fromEntries(entries.filter(([, unread]) => typeof unread === 'boolean')), ...pendingAchievements };
+}
+
+export function unlockStoryAchievement(id: string): void {
+  if (Object.prototype.hasOwnProperty.call(getStoryAchievements(), id)) return;
+  pendingAchievements[id] = true;
+  persistPreferences(true);
+}
+
+export function markStoryAchievementsSeen(ids: string[]): void {
+  const achievements = getStoryAchievements();
+  const unread = ids.filter(id => achievements[id] === true);
+  if (!unread.length) return;
+  for (const id of unread) pendingAchievements[id] = false;
+  persistPreferences(true);
+}
+
 function persistPreferences(preserveStoredPreferences = false, campaignPromoCode = getCampaignPromoCode()): boolean {
   // Installed Android wrappers only accept the original mode names in backups.
   const storedMode = mode === 'story-large'
@@ -289,10 +312,12 @@ function persistPreferences(preserveStoredPreferences = false, campaignPromoCode
       return [key, indices.length ? indices : undefined];
     }));
     const storyRuns = validStoryRuns(saved.storyRuns) ? saved.storyRuns : undefined;
+    const storyAchievements = getStoryAchievements();
     localStorage.setItem(PREFERENCES_KEY, JSON.stringify({
       language, vibration, ...storedMode, version: 1, ...(preserveStoredPreferences ? saved : {}),
       storyWithoutLives: storyWithoutLives || undefined,
       tileStyle, gameSpeed: gameSpeed === 'normal' ? undefined : gameSpeed,
+      storyAchievements: Object.keys(storyAchievements).length ? storyAchievements : undefined,
       storyAwards: saved.storyAwards || Object.keys(pendingAwards).length ? { ...saved.storyAwards, ...pendingAwards } : undefined,
       storyRuns: storyRuns || Object.keys(pendingStoryRuns).length
         ? { ...storyRuns, ...pendingStoryRuns } : undefined,
@@ -304,6 +329,7 @@ function persistPreferences(preserveStoredPreferences = false, campaignPromoCode
       ...checkpoints,
       ...stars
     }));
+    for (const id of Object.keys(pendingAchievements)) delete pendingAchievements[id];
     for (const mode of Object.keys(pendingAwards) as StoryMode[]) delete pendingAwards[mode];
     for (const mode of Object.keys(pendingStoryRuns) as StoryMode[]) delete pendingStoryRuns[mode];
     delete pendingStoryCheckpoints['story-large'];
@@ -385,6 +411,10 @@ const russian: Record<string, string> = {
   'Loading campaign…': 'Загрузка кампании…',
   'Could not load the campaign. Try again.': 'Не удалось загрузить кампанию. Попробуйте снова.',
   'Achievements': 'Достижения',
+  'Achievements · New': 'Достижения · Есть новые',
+  'No achievements available yet.': 'Пока нет доступных достижений.',
+  'Unlocked achievement': 'Получено',
+  'Locked achievement': 'Не получено',
   'About the authors': 'Об авторах',
   'Exit': 'Выход',
   'Back': 'Назад',

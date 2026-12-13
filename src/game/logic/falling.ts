@@ -256,8 +256,8 @@ function settle(grid: FallingGrid, removed: Position[] = [], center = true, held
   return { grid: settled, motions, deliveries };
 }
 
-export function releaseHeldTile(state: FallingState, position: Position) {
-  const { grid, motions, deliveries } = settle(state.grid, [position]);
+export function releaseHeldTile(state: FallingState, position: Position, removed: Position[] = []) {
+  const { grid, motions, deliveries } = settle(state.grid, [position, ...removed]);
   return { state: { ...state, grid, delivered: state.delivered + deliveries.length }, motions, deliveries };
 }
 

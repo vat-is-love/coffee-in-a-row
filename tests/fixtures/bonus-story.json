@@ -1,4 +1,19 @@
 {
+  "achievements": [
+    {
+      "id": "test-marker-no-abilities",
+      "condition": "noAbilities",
+      "rule": "marker",
+      "title": { "en": "Marker challenge", "ru": "Испытание с меткой" },
+      "description": { "en": "Win the marker level without abilities.", "ru": "Победите на уровне с меткой без усилений." }
+    },
+    {
+      "id": "test-all-stars",
+      "condition": "allStars",
+      "title": { "en": "Every test star", "ru": "Все тестовые звёзды" },
+      "description": { "en": "Earn all the stars.", "ru": "Соберите все звёзды." }
+    }
+  ],
   "backgroundColor": "#d0e5fa",
   "messages": {
     "en": { "title": "Promo test campaign", "levelComplete": "Stage cleared", "victory": "Story cleared" },

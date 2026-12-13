@@ -28,6 +28,8 @@ function validateData(key: string, raw: string): void {
       !['ru', 'en'].includes(v.language as string) || typeof v.vibration !== 'boolean' ||
       (v.gameSpeed !== undefined && !speeds.includes(v.gameSpeed as string)) ||
       (v.storyRuns !== undefined && !validStoryRuns(v.storyRuns)) ||
+      (v.storyAchievements !== undefined && (!object(v.storyAchievements) ||
+        !Object.entries(v.storyAchievements).every(([id, unread]) => /^[a-z0-9-]+$/.test(id) && typeof unread === 'boolean'))) ||
       (v.storyAwards !== undefined && !validAwards(v.storyAwards)) ||
       (v.storyWithoutLives !== undefined && typeof v.storyWithoutLives !== 'boolean') ||
       (v.roundCampaignTiles !== undefined && typeof v.roundCampaignTiles !== 'boolean') ||
