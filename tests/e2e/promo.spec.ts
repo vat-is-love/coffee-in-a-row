@@ -187,7 +187,7 @@ test('group goals show a reward above the clear and keep cleared tiles in the HU
   const result = page.getByRole('dialog', { name: 'Stage cleared' });
   await expect(result).toBeVisible();
   expect(await markers()).toEqual(['stage-icon-1', 'stage-icon-1', 'stage-icon-0', 'stage-icon-2']);
-  await result.getByRole('button', { name: 'Replay', exact: true }).click();
+  await result.getByRole('button', { name: 'Play again', exact: true }).click();
   await expect.poll(markers).toEqual(Array(4).fill('empty'));
 });
 

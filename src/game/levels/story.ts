@@ -103,6 +103,7 @@ export type StoryConfig = {
     milestoneStar?: { mask: number; hint: StoryText; groupColors?: true };
     briefing?: StoryBriefing;
     goal?: StoryGoal;
+    goalPopupSize?: number;
     goalText?: StoryText;
     progressLabel?: StoryText;
     secondaryProgressLabel?: StoryText;
@@ -167,7 +168,7 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
     })) throw new RangeError(`Missing Story text for ${language}`);
   }
   const stages = levels.map(({ board, tileTypes, numberLabel, opensWith, abilities, targetTiles, targetItems, rowIntervalMs, removalDurationMs, refillAfterRemoval, staticBoard, clearBoardGroups, clearBoardLayouts, clearBoardPaths, clearBoardSeeds, clearBoardLastGroup,
-    delivery, buffs, briefing, goal, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar, ruleFourthStarText,
+    delivery, buffs, briefing, goal, goalPopupSize, goalText, progressLabel, icons, deliveryIcon, thirdStar: stageChallenge, fourthStar, ruleFourthStar, ruleFourthStarText,
     rule, extraIcons, tool, footerIcon, ruleStar, defeatText, ruleLives, secondaryProgressLabel, noLivesGoalText, tileImages, columnTargetImage,
     singleStar, firstStarText, secondStarText, blueStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar }, index) => {
     if (numberLabel !== undefined && (typeof numberLabel !== 'string' || !/^\d+(?:\.\d+)?$/.test(numberLabel))) {
@@ -194,6 +195,7 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
     }
     if ((icons !== undefined && (!Array.isArray(icons) || icons.length !== tileTypes || !icons.every(validStoryIcon))) ||
         (deliveryIcon !== undefined && (!delivery || !validStoryIcon(deliveryIcon))) ||
+        (goalPopupSize !== undefined && (!Number.isSafeInteger(goalPopupSize) || goalPopupSize < 1)) ||
         (columnTargetImage !== undefined && (goal?.kind !== 'columns' || !validTileImage(columnTargetImage))) ||
         (tileImages !== undefined && (!Array.isArray(tileImages) || tileImages.length !== tileTypes ||
           !tileImages.every(validTileImage)))) {
@@ -285,7 +287,7 @@ export function loadStory({ levels, messages, backgroundColor, thirdStar, withou
     }
     const puzzleSeeds = clearBoardLayouts?.map((layouts, tier) => layouts.map((_, index) => index * 4 + tier)) ?? clearBoardSeeds;
     return { level, opensWith, abilities, numberLabel: displayNumber, iconImages, clearBoardSeeds: puzzleSeeds, clearBoardPaths, target, briefing, goal, goalText, progressLabel, secondaryProgressLabel, noLivesGoalText, icons, tileImages, columnTargetImage, deliveryIcon,
-      createRule, boardBoundary: rule && boardBoundaries && Object.prototype.hasOwnProperty.call(boardBoundaries, rule) ? boardBoundaries[rule] : undefined,
+      goalPopupSize, createRule, boardBoundary: rule && boardBoundaries && Object.prototype.hasOwnProperty.call(boardBoundaries, rule) ? boardBoundaries[rule] : undefined,
       extraIcons, tool, footerIcon, defeatText, ruleLives, thirdStar: challenge, fourthStar: challengeById(fourthStar), ruleFourthStar, ruleFourthStarText,
       singleStar, firstStarText, secondStarText, blueStarText, opponentCue, opponentText, stalemateText, remainingProgress, victory, milestoneStar };
   });

@@ -441,7 +441,7 @@ const russian: Record<string, string> = {
   'Clear this level to reveal the hint.': 'Подсказка откроется после прохождения.',
   'This level has no third-star challenge.': 'На этом уровне нет условия для третьей звезды.',
   'Unavailable on this level.': 'На этом уровне недоступна.',
-  'Replay': 'Переиграть',
+  'Play again': 'Переиграть',
   'Back to map': 'К карте',
   'View board': 'Посмотреть поле',
   'Without lives, winning earns two stars. The third star requires a separate challenge.': 'В режиме без жизней победа приносит две звезды. Для третьей нужно выполнить отдельное условие.',

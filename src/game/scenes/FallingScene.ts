@@ -1752,7 +1752,8 @@ export class FallingScene extends Scene {
   }
 
   private playGoalPopup({ row, col }: Position): void {
-    const icon = this.add.image(col * 64 + 32, row * 64 + 32, this.tileTexture(goalPopupTile)).setDisplaySize(40, 40);
+    const size = this.storyStage?.goalPopupSize ?? 40;
+    const icon = this.add.image(col * 64 + 32, row * 64 + 32, this.tileTexture(goalPopupTile)).setDisplaySize(size, size);
     this.boardContainer.add(icon);
     this.tweens.add({ targets: icon, y: icon.y - (this.reducedMotion ? 0 : 22), alpha: 0,
       duration: 420, onComplete: () => icon.destroy() });
@@ -1945,7 +1946,7 @@ export class FallingScene extends Scene {
       },
       { details, extraActions: recording, secondary: this.storyRun
         ? (finished ? undefined : { label: t('Back to map'), action: () => this.game.events.emit('return-to-story-map', mode) })
-        : { label: t('Replay'), action: () => this.restartRound() } }
+        : { label: t('Play again'), action: () => this.restartRound() } }
     );
     this.events.once('shutdown', cleanup);
   }
@@ -2042,7 +2043,7 @@ export class FallingScene extends Scene {
       return;
     }
     const cleanup = this.storyStage
-      ? showStoryResult(title ?? this.storyStage?.defeatText?.[getPreferences().language] ?? t('Board full'), t(this.storyRun ? 'Restart story' : 'Replay'), () => this.restartRound(), {
+      ? showStoryResult(title ?? this.storyStage?.defeatText?.[getPreferences().language] ?? t('Board full'), t(this.storyRun ? 'Restart story' : 'Play again'), () => this.restartRound(), {
         extraActions: this.finishRecording('lost'), secondary: { label: t('View board') }
       })
       : showFallingLeaderboard(this.state.score, this.state.rowsAdded, () => this.scene.restart(), this.registry.get('gameMode') === 'zen',
