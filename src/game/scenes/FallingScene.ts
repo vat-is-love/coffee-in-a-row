@@ -1808,21 +1808,35 @@ export class FallingScene extends Scene {
       const color = this.state.grid[row][col];
       const icon = this.storyStage?.extraIcons?.[color];
       const sprite = this.board[row][col]?.sprite;
-      if (!icon || !sprite) return [];
+      const artwork = this.storyStage?.iconImages?.[color] && this.storyIcons.get(color);
+      if ((!icon && !artwork) || !sprite) return [];
       const topKey = `stage-split-top-${color}`;
       const bottomKey = `stage-split-bottom-${color}`;
       if (!this.textures.exists(topKey)) {
         const top = this.textures.createCanvas(topKey, 64, 64)!;
         const bottom = this.textures.createCanvas(bottomKey, 64, 64)!;
-        drawStoryIcon(top, icon, { y, top: true });
-        drawStoryIcon(bottom, icon, { y, top: false });
+        if (artwork) {
+          for (const [texture, start, height] of [[top, 0, y], [bottom, y, 64 - y]] as const) {
+            texture.context.save();
+            texture.context.beginPath();
+            texture.context.rect(0, start, 64, height);
+            texture.context.clip();
+            texture.context.drawImage(artwork.canvas, 0, 0, 64, 64);
+            texture.context.restore();
+            texture.refresh();
+          }
+        } else if (icon) {
+          drawStoryIcon(top, icon, { y, top: true });
+          drawStoryIcon(bottom, icon, { y, top: false });
+        }
         this.events.once('shutdown', () => {
           this.textures.remove(top);
           this.textures.remove(bottom);
         });
       }
-      sprite.setTexture(bottomKey);
-      const top = this.add.image(sprite.x, sprite.y, topKey);
+      const { displayWidth, displayHeight } = sprite;
+      sprite.setTexture(bottomKey).setDisplaySize(displayWidth, displayHeight);
+      const top = this.add.image(sprite.x, sprite.y, topKey).setDisplaySize(displayWidth, displayHeight);
       this.boardContainer.add(top);
       return [top];
     });
