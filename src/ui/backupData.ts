@@ -1,3 +1,4 @@
+import { validStoryRuns } from './storyRun';
 import { promoCodePattern } from '../game/levels/promoCode';
 
 /** Only durable game data is backed up; cached assets and diagnostic logs are excluded. */
@@ -26,6 +27,7 @@ function validateData(key: string, raw: string): void {
     if (!object(v) || (v.version !== undefined && v.version !== 1) ||
       !['ru', 'en'].includes(v.language as string) || typeof v.vibration !== 'boolean' ||
       (v.gameSpeed !== undefined && !speeds.includes(v.gameSpeed as string)) ||
+      (v.storyRuns !== undefined && !validStoryRuns(v.storyRuns)) ||
       (v.storyAwards !== undefined && !validAwards(v.storyAwards)) ||
       (v.storyWithoutLives !== undefined && typeof v.storyWithoutLives !== 'boolean') ||
       (v.roundCampaignTiles !== undefined && typeof v.roundCampaignTiles !== 'boolean') ||

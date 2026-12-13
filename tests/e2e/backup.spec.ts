@@ -205,7 +205,8 @@ test('a writable backup remains attached after reloading and can be disconnected
   await expect.poll(() => page.evaluate(async () => {
     const directory = await navigator.storage.getDirectory();
     const file = await (await directory.getFileHandle('backup.json')).getFile();
-    return JSON.parse(JSON.parse(await file.text()).data['coffee-preferences']).vibration;
+    const saved = JSON.parse(await file.text()).data['coffee-preferences'];
+    return saved ? JSON.parse(saved).vibration : undefined;
   })).toBe(false);
   await autosave.uncheck();
   await expect(autosave).toBeEnabled();

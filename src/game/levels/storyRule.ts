@@ -5,6 +5,7 @@ import type { Position } from '../logic/types';
 type Clear = ReturnType<typeof clearAt>;
 export type StoryClear = Clear & { shots?: TileMotion[]; arrows?: TileMotion[]; keepTurn?: true; setupOnly?: true };
 export type RuleEffects = {
+  damage?: number;
   redraw?: Position[];
   flips?: Position[];
   moves?: TileMotion[];

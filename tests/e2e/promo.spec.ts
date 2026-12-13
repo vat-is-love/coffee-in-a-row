@@ -495,3 +495,28 @@ test('a story branch shares its unlock and ability timer without advancing the m
   await expect(controls.locator('output')).toHaveText('Turn 1 / 2');
   await expect.poll(() => page.evaluate(`${scene}.abilityButtons.map(button => button.label.text)`)).toEqual(['4', '4']);
 });
+
+test('whole Story spends a shared life on a life-linked tool', { tag: '@story' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => localStorage.setItem('coffee-preferences', JSON.stringify({
+    language: 'en', vibration: false, campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b',
+    restrictedStoryCheckpoint: 5, storyAwards: { 'bonus-story': { 5: { normal: 1 } } },
+    storyRuns: { 'bonus-story': { stars: 0, run: {
+      level: 4, lives: 1, withoutLives: false, lifeLost: false, allThirdStars: true
+    } } }
+  })));
+  await page.goto('/');
+  await openStoryMap(page, /^Promo test campaign/);
+  await page.getByRole('button', { name: 'Play the whole story' }).click();
+  await page.getByRole('button', { name: 'Continue story' }).click();
+  await beginStoryLevel(page, 5);
+  const scene = "window.__GAME__.scene.getScene('FallingScene')";
+  expect(await page.evaluate(`${scene}.lifeCounter.text`)).toBe('1');
+  await page.keyboard.press('r');
+  await page.evaluate(`${scene}.selected = { row: 1, col: 1 }`);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Stage cleared' })).toBeVisible();
+  expect(await page.evaluate(`${scene}.lifeCounter.text`)).toBe('0');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('coffee-preferences')!).storyRuns['bonus-story'].run))
+    .toMatchObject({ level: 5, lives: 1, lifeLost: true });
+});

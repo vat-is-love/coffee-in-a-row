@@ -21,6 +21,7 @@ export type GameReplay = {
   seed: number;
   speed: GameSpeed;
   withoutLives: boolean;
+  runLives?: number;
   turns: ReplayTurn[];
   outcome: 'won' | 'lost';
   end: string;
@@ -89,7 +90,9 @@ export function parseReplay(raw: string): GameReplay {
   }
   const classic = replay.campaign === 'classic';
   const story = ['story-large', 'shady-souls', 'bonus-story'].includes(replay.campaign);
-  if ((replay.ending !== undefined && (!story || replay.outcome !== 'won' || !uint(replay.ending, 255))) ||
+  if ((replay.runLives !== undefined && (!story || !uint(replay.runLives, replay.level + 1) ||
+        (replay.withoutLives && replay.runLives !== 0))) ||
+      (replay.ending !== undefined && (!story || replay.outcome !== 'won' || !uint(replay.ending, 255))) ||
       (replay.endingStar !== undefined && (replay.endingStar !== true || replay.ending === undefined)) ||
       (replay.milestoneStar !== undefined && (!story || replay.outcome !== 'won' || replay.milestoneStar !== true))) {
     throw new Error('Invalid replay ending');
@@ -105,9 +108,9 @@ export function parseReplay(raw: string): GameReplay {
     previous = turn[0];
   }
   if (classic && replay.durationMs! < previous) throw new Error('Invalid classic duration');
-  const { version, campaign, level, revision, seed, speed, withoutLives, turns, outcome, end, durationMs, ending, endingStar, milestoneStar } = replay;
+  const { version, campaign, level, revision, seed, speed, withoutLives, turns, outcome, end, durationMs, ending, endingStar, milestoneStar, runLives } = replay;
   return { version, campaign, level, revision, seed, speed, withoutLives, turns, outcome, end, ...(classic ? { durationMs } : {}),
-    ...(ending === undefined ? {} : { ending, endingStar }), ...(milestoneStar ? { milestoneStar } : {}) };
+    ...(runLives === undefined ? {} : { runLives }), ...(ending === undefined ? {} : { ending, endingStar }), ...(milestoneStar ? { milestoneStar } : {}) };
 }
 
 export async function replayFromHash(hash: string): Promise<GameReplay> {

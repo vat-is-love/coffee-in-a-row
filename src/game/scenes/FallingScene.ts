@@ -1,11 +1,12 @@
+import type { StoryRun } from '../../ui/storyRun';
 import { keyActivates, keyDirection, moveBoardCursor } from '../../ui/keyboard';
 import { installPauseMask } from '../render/pauseMask';
 import { createBoardCursor, createBoardSurface, showBoardCursor } from '../render/boardSurface';
 import { drawHudLock, drawHudMarkers } from '../render/hudMarkers';
 import { createHud, openGameMenu } from '../render/hud';
 import { configureDisplayCamera } from '../render/display';
-import { createStoryLives, renderStoryLives, rowsPerLife, storyLives } from '../render/storyLives';
-import { awardSpeed, gameSpeeds, getPreferences, getStoryAwards, saveStoryCheckpoint, saveStoryMilestones, t, vibrate } from '../../ui/preferences';
+import { createStoryLives, heartTexture, renderStoryLives, rowsPerLife, storyLives } from '../render/storyLives';
+import { awardSpeed, gameSpeeds, getPreferences, getStoryAwards, saveStoryCheckpoint, saveStoryMilestones, saveStoryRun, startStoryRun, getStoryRunProgress, t, vibrate } from '../../ui/preferences';
 import { Scene, GameObjects, Input, Display, type Textures } from 'phaser';
 import { fallingLevel, isStaticBoard, createFalling, clearAt, ensureGroup, findGroup, findRemoval, addFallingRow, recoverOverflow, releaseHeldTile, rowInterval, ROW_CLEAR_ITEM, COLUMN_CLEAR_ITEM, BOMB_ITEM, STORY_ITEM, RECRUIT_TILE, BUFF_TILES, turnDuration, type FallingLevel, type FallingState } from '../logic/falling';
 import { getStoryConfig, isStoryMode, loadStory, storyTitle, victoryEndingStars, type StoryChallenge, type StoryChallengeEvent, type StoryMode, type StoryTileImage } from '../levels/story';
@@ -104,6 +105,12 @@ export class FallingScene extends Scene {
   private get timeScale() { return gameSpeeds[this.speed]; }
   private get animationScale() { return this.timeScale / this.playbackRate; }
   private activeChallenge?: StoryChallenge;
+  private storyRun?: StoryRun;
+  private runLives?: number;
+  private runLifeDisplay?: GameObjects.Container;
+  private lifeCounter?: GameObjects.Text;
+  get playingWholeStory(): boolean { return this.storyRun !== undefined; }
+
   private hearts: GameObjects.Image[] = [];
   private lifeCharge = 0;
   private hasLives = false;
@@ -137,7 +144,7 @@ export class FallingScene extends Scene {
   private groupMarkers: { empty: GameObjects.Arc; tile: GameObjects.Image }[] = [];
 
   get roundRules() {
-    return { stage: this.storyStage, levelIndex: this.levelIndex, hasLives: this.hasLives, withoutLives: this.withoutLives, level: this.level };
+    return { stage: this.storyStage, levelIndex: this.levelIndex, hasLives: this.hasLives, wholeStory: this.playingWholeStory, withoutLives: this.withoutLives, level: this.level };
   }
 
   private get storyStage() { return this.story?.stages[this.levelIndex]; }
@@ -150,6 +157,10 @@ export class FallingScene extends Scene {
   private get stageTool() {
     const tool = this.storyStage?.tool;
     return this.withoutLives && tool?.disabledWithoutLives ? undefined : tool;
+  }
+  private get availableToolCharges() {
+    return this.runLives !== undefined && this.stageTool?.disabledWithoutLives
+      ? Math.min(this.toolCharges, this.lifeCharge / rowsPerLife) : this.toolCharges;
   }
   private get previewHold() { return this.level.incomingRows.previewNextRow ? previewHoldMs : 0; }
   private get refillItemRemaining() {
@@ -168,12 +179,14 @@ export class FallingScene extends Scene {
 
   constructor() { super({ key: 'FallingScene' }); }
 
-  create({ levelIndex = 0, skipBriefing = false, playback, groupCount, puzzleSeed }: {
-    levelIndex?: number; skipBriefing?: boolean; playback?: ReplayOptions; groupCount?: number; puzzleSeed?: number;
+  create({ levelIndex = 0, skipBriefing = false, playback, groupCount, puzzleSeed, storyRun }: {
+    levelIndex?: number; skipBriefing?: boolean; playback?: ReplayOptions; groupCount?: number; puzzleSeed?: number; storyRun?: StoryRun;
   } = {}): void {
     configureDisplayCamera(this);
     const mode: unknown = this.registry.get('gameMode');
     this.playback = playback;
+    this.storyRun = storyRun;
+    this.runLives = storyRun?.lives ?? playback?.replay.runLives;
     this.playbackIndex = this.playbackTime = 0;
     this.playbackDrop = playback?.replay.turns.findIndex(turn => turn[1] === -1) ?? -1;
     this.playbackPaused = false;
@@ -196,17 +209,18 @@ export class FallingScene extends Scene {
       const reserve = puzzleSeeds?.[normalPuzzleTier] ?? this.level.clearBoardLastGroup?.seeds;
       this.puzzleSeed = reserve ? playback?.replay.seed ?? puzzleSeed ??
         (skipBriefing ? sparePuzzleSeed(this.level, reserve) : undefined) : undefined;
-      this.debugClearBoard = !playback && !reserve && !this.storyStage?.createRule &&
+      this.debugClearBoard = !storyRun && !playback && !reserve && !this.storyStage?.createRule &&
         this.level.clearBoardGroups !== undefined && storyDebugEnabled();
       if (this.debugClearBoard && groupCount !== undefined && clearBoardGroupCount(this.level.board, groupCount)) {
         this.level = { ...this.level, clearBoardGroups: groupCount };
       }
-      this.withoutLives = playback?.replay.withoutLives ??
+      this.withoutLives = playback?.replay.withoutLives ?? storyRun?.withoutLives ??
         (!!this.storyStage && (this.story?.withoutLives === true || getPreferences().storyWithoutLives));
       const seed = this.puzzleSeed ?? playback?.replay.seed ?? levelSeed(this.level.random);
       this.state = this.puzzleSeed !== undefined ? puzzleState(this.level, seed) : createFalling(seed, this.level);
       if (!playback && !this.debugClearBoard && config && this.storyStage && isStoryMode(mode)) {
         this.recording = startReplay(mode, levelIndex, replayRevision(config, levelIndex), seed, this.speed, this.withoutLives);
+        this.recording.runLives = this.runLives;
       } else if (!playback && (mode === 'falling' || mode === 'zen')) {
         this.recording = startReplay(mode, 0, competitiveReplayRevision(mode)!, seed, this.speed);
       }
@@ -239,10 +253,11 @@ export class FallingScene extends Scene {
     this.challengeProgress = this.secretProgress = 0;
     this.supportsLives = this.rule ? !!this.storyStage?.ruleLives :
       !this.level.refillAfterRemoval && !isStaticBoard(this.level) && (mode === 'zen' || !!this.storyStage);
+    this.supportsLives ||= this.runLives !== undefined;
     this.hasLives = this.supportsLives && !this.withoutLives;
     this.playerMoves = this.extraRowDelay = 0;
     this.deliverySlots = [];
-    this.lifeCharge = this.displayedLifeCharge = this.hasLives ? maxLifeCharge : 0;
+    this.lifeCharge = this.displayedLifeCharge = this.hasLives ? (this.runLives === undefined ? maxLifeCharge : this.runLives * rowsPerLife) : 0;
     this.lifeLost = false;
     this.activeChallenge = isStoryMode(mode)
       ? this.storyStage?.thirdStar : undefined;
@@ -321,14 +336,14 @@ export class FallingScene extends Scene {
         mode, levelIndex, stage, this.textures,
         puzzleSeed => {
           if (puzzleSeed !== undefined) {
-            this.scene.restart({ levelIndex, skipBriefing: true, puzzleSeed });
+            this.scene.restart({ levelIndex, skipBriefing: true, puzzleSeed, storyRun });
             return;
           }
           this.events.off('shutdown', cleanup);
           this.briefingOpen = false;
           this.scene.resume();
         },
-        { returnToMap: () => this.game.events.emit('return-to-story-map', mode) }
+        { withoutLives: this.withoutLives, returnToMap: () => this.game.events.emit('return-to-story-map', mode) }
       );
       this.events.once('shutdown', cleanup);
     }
@@ -798,7 +813,7 @@ export class FallingScene extends Scene {
   }
 
   private toggleTool(): void {
-    if (this.playback || !this.toolCharges || this.gameOver || this.isProcessing) return;
+    if (this.playback || !this.availableToolCharges || this.gameOver || this.isProcessing) return;
     this.toolArmed = !this.toolArmed;
     this.showGroup(null);
     this.updateHUD();
@@ -882,7 +897,18 @@ export class FallingScene extends Scene {
       });
       this.updateGroupMarkers();
     }
-    this.hearts = this.supportsLives ? createStoryLives(this, hud.container, hud.width) : [];
+    this.runLifeDisplay = undefined;
+    this.lifeCounter = undefined;
+    this.hearts = this.runLives === undefined && this.supportsLives
+      ? createStoryLives(this, hud.container, hud.width) : [];
+    if (this.runLives !== undefined && this.hasLives) {
+      const heart = this.add.image(0, 0, heartTexture(this, true)).setDisplaySize(22, 22);
+      this.lifeCounter = this.add.text(14, 0, '', {
+        fontSize: '20px', fontStyle: 'bold', color: '#ff646f', stroke: '#472232', strokeThickness: 3
+      }).setOrigin(0, 0.5);
+      this.runLifeDisplay = this.add.container(hud.width - 65, 67, [heart, this.lifeCounter]);
+      hud.container.add(this.runLifeDisplay);
+    }
     renderStoryLives(this.hearts, this.hasLives ? this.displayedLifeCharge : maxLifeCharge);
     if (this.withoutLives) {
       for (const heart of this.hearts) drawHudLock(this, hud.container, heart.x + heart.displayWidth / 2, heart.y + heart.displayHeight / 2);
@@ -949,11 +975,12 @@ export class FallingScene extends Scene {
     const stage = this.storyStage;
     const language = getPreferences().language;
     if (stage?.tool) {
-      this.toolIcon?.setAlpha(this.toolCharges ? 1 : 0.35);
+      this.toolIcon?.setAlpha(this.availableToolCharges ? 1 : 0.35);
       if (this.toolArmed) this.toolIcon?.setTint(0xffd676);
       else this.toolIcon?.clearTint();
-      this.toolCounter?.setText(`×${this.toolCharges}`);
+      this.toolCounter?.setText(`×${this.availableToolCharges}`);
     }
+    this.lifeCounter?.setText(String(this.lifeCharge / rowsPerLife));
     const charge = this.rule?.abilityCharge ?? 1;
     for (const { icon, dial, label } of this.abilityButtons) {
       icon.setAlpha(charge === 1 && !this.gameOver ? 1 : 0.62);
@@ -995,6 +1022,7 @@ export class FallingScene extends Scene {
       : this.remaining === Infinity ? '' : `${t('Next row')}: ${(this.remaining * this.timeScale / 1000).toFixed(1)}s`;
     const secondary = stage?.secondaryProgressLabel;
     const hasMarkers = this.updateHudMarkers();
+    this.runLifeDisplay?.setY(hasMarkers ? 88 + this.extraHudHeight : 67);
     const progressText = secondary ? `${secondary[language]}: ${this.rule?.secondaryProgress ?? 0}` :
       stage && this.gameOver ? '' : timer;
     if (hasMarkers) {
@@ -1312,7 +1340,7 @@ export class FallingScene extends Scene {
       if (!event.repeat) void this.useAbility(Number(ability[1]) - 1);
       return;
     }
-    if (this.toolCharges && event.code === 'KeyR' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    if (this.availableToolCharges && event.code === 'KeyR' && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       if (!event.repeat) this.toggleTool();
       this.refreshCursor();
@@ -1445,7 +1473,7 @@ export class FallingScene extends Scene {
 
   private finishRuleTurn(effects?: RuleEffects | void): boolean {
     if (this.rule?.imperfect !== undefined) this.challengeProgress = Number(this.rule.imperfect);
-    const livesLost = effects?.escapes?.length ?? 0;
+    const livesLost = (effects?.escapes?.length ?? 0) + (this.runLives === undefined ? 0 : effects?.damage ?? 0);
     const cost = livesLost * rowsPerLife;
     const outOfLives = livesLost > 0 && this.lifeCharge < cost;
     if (livesLost) this.chargeLives(cost);
@@ -1455,7 +1483,7 @@ export class FallingScene extends Scene {
         cells.some((tile, col) => tile >= 0 && (tile === cells[col + 1] || tile === this.state.grid[row + 1]?.[col])))) return false;
       if (!this.finishStoryStage(this.rule?.completeOnStalemate === true)) {
         if (this.playback?.replay.turns[this.playbackIndex]?.[1] === -2) return false;
-        this.puzzleLost = !!this.puzzleButtons;
+        this.puzzleLost = !this.playingWholeStory && !!this.puzzleButtons;
         this.loseRound(t('No groups left'));
       }
       return true;
@@ -1488,7 +1516,7 @@ export class FallingScene extends Scene {
         const next = rule.opponentMove(this.state);
         if (next) await this.clearTurn(next, false, true);
         else if (rule.recolorTurn) await this.recolorTurn(true);
-        if (this.gameOver || rule.canPlay?.(this.state, this.toolCharges) !== false) break;
+        if (this.gameOver || rule.canPlay?.(this.state, this.availableToolCharges) !== false) break;
         if (rule.recolorTurn) await this.recolorTurn(false);
         else if (!next) {
           this.loseRound(this.storyStage?.stalemateText?.[getPreferences().language]);
@@ -1524,7 +1552,8 @@ export class FallingScene extends Scene {
     if (this.isProcessing || this.gameOver || this.remaining <= 0) return;
     const usingTool = ability === undefined && !opponent && this.toolArmed;
     if (!this.state.grid[pos.row] || pos.col >= this.state.grid[pos.row].length) return;
-    if (usingTool && (!this.toolCharges || !this.rule?.canTarget?.(this.state, pos))) return;
+    if (usingTool && (!this.availableToolCharges || !this.rule?.canTarget?.(this.state, pos))) return;
+    const toolCostsLife = usingTool && this.runLives !== undefined && this.stageTool?.disabledWithoutLives;
     const rule = this.rule;
     const reveal = rule?.revealTile?.bind(rule, this.state);
     const plan = ability === undefined && !opponent ? rule?.planClear?.(this.state, pos) : undefined;
@@ -1555,9 +1584,10 @@ export class FallingScene extends Scene {
     if (!opponent && ability === undefined) this.recording?.turns.push([Math.round(this.elapsed), pos.row, pos.col, Number(usingTool) | (Number(incomingItem) << 1)]);
     if (usingTool) {
       this.toolCharges--;
+      if (toolCostsLife) this.chargeLives(rowsPerLife);
       this.toolArmed = false;
     }
-    const effects = this.rule?.afterClear?.(this.state, result, this.toolCharges);
+    const effects = this.rule?.afterClear?.(this.state, result, this.availableToolCharges);
     const activated = ability === undefined ? this.state.grid[pos.row][pos.col] : -1;
     const rowClear = activated === ROW_CLEAR_ITEM;
     const columnClear = activated === COLUMN_CLEAR_ITEM;
@@ -1803,7 +1833,8 @@ export class FallingScene extends Scene {
     const story = this.story!;
     const stage = this.storyStage!;
     const next = this.levelIndex + 1;
-    const finished = stage.opensWith !== undefined || !story.stages[next] || story.stages[next].opensWith !== undefined;
+    const finished = !story.stages[next] ||
+      (!this.storyRun && (stage.opensWith !== undefined || story.stages[next].opensWith !== undefined));
     const singleStar = stage.singleStar;
     const tier = stage.clearBoardSeeds && this.puzzleSeed !== undefined ? puzzleTier(this.puzzleSeed) : undefined;
     const earnedSecondStar = tier === undefined ? !singleStar && (this.rule?.secondStar ?? !this.lifeLost) : tier >= 1;
@@ -1842,6 +1873,19 @@ export class FallingScene extends Scene {
       }
       if (this.recording && stage.milestoneStar && earnedFourthStar) this.recording.milestoneStar = true;
     }
+    let runStars = 0;
+    if (this.storyRun) {
+      const allThirdStars = this.storyRun.allThirdStars && earnedThirdStar;
+      if (finished) {
+        runStars = 1 | (Number(!this.storyRun.lifeLost) << 1) | (Number(allThirdStars) << 2);
+        saveStoryRun(mode, undefined, runStars);
+      } else {
+        saveStoryRun(mode, {
+          ...this.storyRun, level: next, allThirdStars,
+          lives: this.withoutLives ? 0 : this.storyRun.lives + 1
+        });
+      }
+    }
     if (split) {
       let stopped = false;
       const stop = () => { stopped = true; };
@@ -1866,6 +1910,12 @@ export class FallingScene extends Scene {
     details.append(stars, storyStarHelpButton(this.activeChallenge, this.hasLives, stage,
       revealedFourthStar(mode, this.levelIndex, stage),
       tier === undefined ? undefined : () => puzzleAwardRules(stage.clearBoardSeeds?.length)));
+    if (runStars) {
+      const rating = document.createElement('div');
+      rating.className = 'story-attempt-stars';
+      rating.textContent = '★'.repeat(1 + Number(!!(runStars & 2)) + Number(!!(runStars & 4)));
+      details.replaceChildren(rating);
+    }
     const recording = this.finishRecording('won');
     if (this.level.clearBoardLastGroup && this.puzzleSeed !== undefined) {
       this.nextFixedPuzzle = prepareStoryPuzzle(this.level, undefined, this.puzzleSeed);
@@ -1877,9 +1927,11 @@ export class FallingScene extends Scene {
       finished ? t('Back to map') : t('Next'),
       () => {
         if (finished) this.game.events.emit('return-to-story-map', mode);
-        else this.scene.restart({ levelIndex: next });
+        else this.scene.restart({ levelIndex: next, storyRun: this.storyRun ? getStoryRunProgress(mode).run : undefined });
       },
-      { details, extraActions: recording, secondary: { label: t('Replay'), action: () => this.restartRound() } }
+      { details, extraActions: recording, secondary: this.storyRun
+        ? (finished ? undefined : { label: t('Back to map'), action: () => this.game.events.emit('return-to-story-map', mode) })
+        : { label: t('Replay'), action: () => this.restartRound() } }
     );
     this.events.once('shutdown', cleanup);
   }
@@ -1888,6 +1940,12 @@ export class FallingScene extends Scene {
     this.lifeLost = true;
     this.lifeCharge = Math.max(0, this.lifeCharge - cost);
     this.displayedLifeCharge = this.lifeCharge;
+    const mode: unknown = this.registry.get('gameMode');
+    if (this.storyRun && isStoryMode(mode)) {
+      this.storyRun = { ...this.storyRun, lifeLost: true, lives: this.lifeCharge / rowsPerLife };
+      saveStoryRun(mode, this.storyRun);
+    }
+    this.lifeCounter?.setText(String(this.lifeCharge / rowsPerLife));
     if (this.hasLives) renderStoryLives(this.hearts, this.displayedLifeCharge);
     if (!this.playback) vibrate('loss');
   }
@@ -1933,6 +1991,11 @@ export class FallingScene extends Scene {
   }
 
   restartRound(): void {
+    const mode: unknown = this.registry.get('gameMode');
+    if (this.storyRun && isStoryMode(mode)) {
+      this.scene.restart({ storyRun: startStoryRun(mode) });
+      return;
+    }
     const puzzle = this.puzzleSeed === undefined ? undefined :
       this.nextFixedPuzzle ?? prepareStoryPuzzle(this.level, this.storyStage?.clearBoardSeeds, this.puzzleSeed);
     if (puzzle && this.puzzleSeed !== undefined) {
@@ -1950,6 +2013,8 @@ export class FallingScene extends Scene {
   }
 
   private loseRound(title?: string): void {
+    const mode: unknown = this.registry.get('gameMode');
+    if (this.storyRun && isStoryMode(mode)) saveStoryRun(mode);
     this.gameOver = true;
     this.refreshCursor();
     this.pendingTile = null;
@@ -1963,7 +2028,7 @@ export class FallingScene extends Scene {
       return;
     }
     const cleanup = this.storyStage
-      ? showStoryResult(title ?? this.storyStage?.defeatText?.[getPreferences().language] ?? t('Board full'), t('Replay'), () => this.restartRound(), {
+      ? showStoryResult(title ?? this.storyStage?.defeatText?.[getPreferences().language] ?? t('Board full'), t(this.storyRun ? 'Restart story' : 'Replay'), () => this.restartRound(), {
         extraActions: this.finishRecording('lost'), secondary: { label: t('View board') }
       })
       : showFallingLeaderboard(this.state.score, this.state.rowsAdded, () => this.scene.restart(), this.registry.get('gameMode') === 'zen',
@@ -1985,7 +2050,7 @@ export class FallingScene extends Scene {
       return;
     }
     const effects = await this.animateFallingRow(result);
-    if (this.hasLives) this.lifeCharge = Math.min(maxLifeCharge, this.lifeCharge + 1);
+    if (this.hasLives && this.runLives === undefined) this.lifeCharge = Math.min(maxLifeCharge, this.lifeCharge + 1);
     this.droppingRow = this.isProcessing = false;
     this.createHUD();
     if (this.finishRuleTurn(effects)) return;

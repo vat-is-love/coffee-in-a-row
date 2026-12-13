@@ -1,3 +1,4 @@
+import { validStoryRuns, type StoryRun, type StoryRunProgress } from './storyRun';
 import { notifyDataChanged } from './storage';
 import { promoCodePattern } from '../game/levels/promoCode';
 import { getStoryConfig, type StoryMode } from '../game/levels/story';
@@ -216,7 +217,31 @@ export function saveStoryCheckpoint(
   pendingStoryCheckpoints[storyMode] = Math.max(checkpoint, levelIndex);
   persistPreferences(true);
 }
+const pendingStoryRuns: Partial<Record<StoryMode, StoryRunProgress>> = {};
+
+export function getStoryRunProgress(mode: StoryMode): StoryRunProgress {
+  if (pendingStoryRuns[mode]) return pendingStoryRuns[mode];
+  try {
+    const saved = readStoredPreferences().storyRuns;
+    if (validStoryRuns(saved)) return saved[mode] ?? { stars: 0 };
+  } catch { /* Preferences are optional when storage is unavailable. */ }
+  return { stars: 0 };
+}
+
+export function saveStoryRun(mode: StoryMode, run?: StoryRun, stars = 0): void {
+  pendingStoryRuns[mode] = { stars: getStoryRunProgress(mode).stars | stars, run };
+  persistPreferences(true);
+}
+
+export function startStoryRun(mode: StoryMode): StoryRun {
+  const withoutLives = getPreferences().storyWithoutLives;
+  const run = { level: 0, lives: withoutLives ? 0 : 1, withoutLives, lifeLost: false, allThirdStars: true };
+  saveStoryRun(mode, run);
+  return run;
+}
+
 export function resetStoryProgress(storyMode: StoryMode): void {
+  pendingStoryRuns[storyMode] = { stars: 0 };
   pendingStoryCheckpoints[storyMode] = 0;
   pendingAwards[storyMode] = {};
   pendingStoryStars[thirdStarKeys[storyMode]] = [];
@@ -263,11 +288,14 @@ function persistPreferences(preserveStoredPreferences = false, campaignPromoCode
       const indices = getStoryStarIndices(key);
       return [key, indices.length ? indices : undefined];
     }));
+    const storyRuns = validStoryRuns(saved.storyRuns) ? saved.storyRuns : undefined;
     localStorage.setItem(PREFERENCES_KEY, JSON.stringify({
       language, vibration, ...storedMode, version: 1, ...(preserveStoredPreferences ? saved : {}),
       storyWithoutLives: storyWithoutLives || undefined,
       tileStyle, gameSpeed: gameSpeed === 'normal' ? undefined : gameSpeed,
       storyAwards: saved.storyAwards || Object.keys(pendingAwards).length ? { ...saved.storyAwards, ...pendingAwards } : undefined,
+      storyRuns: storyRuns || Object.keys(pendingStoryRuns).length
+        ? { ...storyRuns, ...pendingStoryRuns } : undefined,
       roundCampaignTiles: undefined,
       largeStoryLayoutVersion: 1,
       wittershamLayoutVersion: 1,
@@ -277,6 +305,7 @@ function persistPreferences(preserveStoredPreferences = false, campaignPromoCode
       ...stars
     }));
     for (const mode of Object.keys(pendingAwards) as StoryMode[]) delete pendingAwards[mode];
+    for (const mode of Object.keys(pendingStoryRuns) as StoryMode[]) delete pendingStoryRuns[mode];
     delete pendingStoryCheckpoints['story-large'];
     delete pendingStoryCheckpoints['shady-souls'];
     delete pendingStoryCheckpoints['bonus-story'];
@@ -312,6 +341,11 @@ export function vibrate(event: 'match' | 'loss'): void {
 const russian: Record<string, string> = {
   'Competitive mode': 'Соревновательный режим',
   'Story mode': 'Режим истории',
+  'Play the whole story': 'Пройти историю целиком',
+  'Each level adds one life to the shared supply.': 'Каждый уровень добавляет одну жизнь к общему запасу.',
+  'Restart story': 'Начать историю заново',
+  'Continue story': 'Продолжить историю',
+  'You can continue from the start of the current level.': 'Вы сможете продолжить с начала текущего уровня.',
   'Promo code': 'Промокод',
   'Redeem': 'Активировать',
   'Campaign unlocked.': 'Кампания открыта.',

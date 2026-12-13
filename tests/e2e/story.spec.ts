@@ -567,3 +567,93 @@ for (const [name, trigger] of [['lightning', ROW_CLEAR_ITEM], ['bomb', BOMB_ITEM
     expect(await page.evaluate(`${scene}.state.grid.flat().filter(tile => tile >= 0)`)).toEqual([1]);
   });
 }
+
+test('whole Story saves a shared life pool and awards campaign and level stars', { tag: '@story' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('coffee-preferences')) {
+      localStorage.setItem('coffee-preferences', JSON.stringify({
+        language: 'en', vibration: false, largeStoryCheckpoint: 3
+      }));
+    }
+  });
+  await page.goto('/');
+  await openStoryMap(page, /^Test campaign/);
+  const play = page.getByRole('button', { name: 'Play the whole story' });
+  const result = (name: string) => page.getByRole('dialog', { name });
+  const win = (withThird = true) => page.evaluate(`(() => {
+    const round = ${scene};
+    round.state.grid[0][0] = ${withThird ? -1 : 0};
+    round.challengeProgress = 0;
+    round.finishStoryStage(true);
+  })()`);
+  const lives = () => page.evaluate(`${scene}.lifeCounter?.text`);
+
+  await play.click();
+  await beginStoryLevel(page, 1);
+  expect(await lives()).toBe('1');
+  await page.evaluate(`(async () => {
+    const round = ${scene};
+    round.state.grid[0][0] = 0;
+    round.renderBoard();
+    await round.dropRow();
+  })()`);
+  expect(await lives()).toBe('0');
+  await win();
+  await result('Stage cleared').getByRole('button', { name: 'Back to map' }).click();
+
+  await page.reload();
+  await openStoryMap(page, /^Test campaign/);
+  await play.click();
+  await expect(result('Play the whole story').getByRole('button', { name: 'Restart story' })).toBeVisible();
+  await result('Play the whole story').getByRole('button', { name: 'Continue story' }).click();
+  await beginStoryLevel(page, 2);
+  expect(await lives()).toBe('1');
+  await win();
+  await result('Stage cleared').getByRole('button', { name: 'Next' }).click();
+  await beginStoryLevel(page, 3);
+  expect(await lives()).toBe('2');
+  await win();
+  await expect(result('Story cleared').locator('.story-attempt-stars')).toHaveText('★★');
+  await result('Story cleared').getByRole('button', { name: 'Back to map' }).click();
+  await expect(page.getByRole('button', { name: /^Level 2 · Completed/ }).locator('.blue-third-star')).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('button', { name: /^Test campaign/ }).locator('.level-stars')).toHaveText('★★');
+
+  await page.getByRole('button', { name: /^Test campaign/ }).click();
+  await play.click();
+  for (const level of [1, 2, 3]) {
+    await beginStoryLevel(page, level);
+    expect(await lives()).toBe(String(level));
+    await win(false);
+    await result(level === 3 ? 'Story cleared' : 'Stage cleared')
+      .getByRole('button', { name: level === 3 ? 'Back to map' : 'Next' }).click();
+  }
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('button', { name: /^Test campaign/ }).locator('.level-stars')).toHaveText('★★★');
+});
+
+test('whole Story without lives discards a defeated attempt', { tag: '@story' }, async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('coffee-preferences', JSON.stringify({
+    language: 'en', vibration: false, largeStoryCheckpoint: 3, storyWithoutLives: true
+  })));
+  await page.goto('/');
+  await openStoryMap(page, /^Test campaign/);
+  await page.getByRole('button', { name: 'Play the whole story' }).click();
+  await beginStoryLevel(page, 1);
+  await page.evaluate(`${scene}.finishStoryStage(true)`);
+  await page.getByRole('dialog', { name: 'Stage cleared' }).getByRole('button', { name: 'Next' }).click();
+  await beginStoryLevel(page, 2);
+  await page.evaluate(`(() => {
+    const round = ${scene};
+    round.state.grid[0][0] = 0;
+    return round.dropRow();
+  })()`);
+  const loss = page.getByRole('dialog', { name: 'Board full' });
+  await expect(loss).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('coffee-preferences')!).storyRuns['story-large']))
+    .toEqual({ stars: 0 });
+  await loss.getByRole('button', { name: 'Restart story' }).click();
+  await beginStoryLevel(page, 1);
+  expect(await page.evaluate(`[${scene}.withoutLives, ${scene}.lifeCharge]`)).toEqual([true, 0]);
+});

@@ -130,9 +130,10 @@ function storyLevelDetails(
 export function showStoryIntro(
   mode: StoryMode, levelIndex: number, stage: ReturnType<typeof loadStory>['stages'][number],
   textures: Textures.TextureManager, start: (puzzleSeed?: number) => void,
-  { mapScreen, returnToMap }: { mapScreen?: HTMLElement; returnToMap?: () => void }
+  { mapScreen, returnToMap, withoutLives = getStoryConfig(mode)?.withoutLives === true || getPreferences().storyWithoutLives }: {
+    mapScreen?: HTMLElement; returnToMap?: () => void; withoutLives?: boolean;
+  }
 ): () => void {
-  const withoutLives = getStoryConfig(mode)?.withoutLives === true || getPreferences().storyWithoutLives;
   const details = storyLevelDetails(mode, levelIndex, stage, textures, withoutLives);
   const puzzle = prepareStoryPuzzle(stage.level, stage.clearBoardSeeds);
   if (puzzle && stage.clearBoardSeeds) {

@@ -1,3 +1,4 @@
+import type { StoryRun } from './storyRun';
 import { installMenuKeyboard, keyActivates, keyDirection } from './keyboard';
 import { backupControls, installBackupControls, offerBackupSetup, refreshBackupStatus } from './backup';
 import { keepBackupSetupOpen } from './backupSetup';
@@ -5,7 +6,7 @@ import { version as appVersion } from '../../package.json';
 import { checkApkUpdate, isAndroidApp, supportsApkUpdates, updateGame } from '../pwa';
 import { getStoryConfig, isStoryMode, loadStory, registerBonusStory, storyLevelNumber, storyTitle, victoryEndingStars, type StoryMode } from '../game/levels/story';
 import { loadBonusStory } from '../game/levels/bonusStory';
-import { t, getCampaignPromoCode, getPreferences, getStoryAwards, getStoryCheckpoint, isStoryLevelCompleted, isGameSpeed, speedMarks, resetStoryProgress, saveCampaignPromoCode, savePreferences, tileStyles, type Language, type Mode } from './preferences';
+import { t, getCampaignPromoCode, getPreferences, getStoryAwards, getStoryCheckpoint, getStoryRunProgress, startStoryRun, isStoryLevelCompleted, isGameSpeed, speedMarks, resetStoryProgress, saveCampaignPromoCode, savePreferences, tileStyles, type Language, type Mode } from './preferences';
 import type { FallingScene } from '../game/scenes/FallingScene';
 import type { GameScene } from '../game/scenes/GameScene';
 import { showGameHelp } from './gameHelp';
@@ -14,6 +15,7 @@ import { storyDebugEnabled } from './storyDebug';
 import type { Game } from 'phaser';
 import { competitiveReplayRevision, storyReplayLevel, parseReplay, removeSavedReplay, replayActions, replayFromHash, replayHash,
   saveReplay, savedReplays, type GameReplay } from './replays';
+import { showStoryResult } from './storyResult';
 import { storyStars } from './storyStars';
 
 const competitiveTitles = { classic: 'Match three', falling: 'Falling pieces', zen: 'Zen Mode' } as const;
@@ -50,7 +52,7 @@ export function installSettings(game: Game): void {
   window.addEventListener('pointerdown', usePointer, true);
   window.addEventListener('keydown', useKeyboard, true);
 
-  function showGame(mode: Mode, levelIndex: number, replay?: GameReplay, puzzleSeed?: number): void {
+  function showGame(mode: Mode, levelIndex: number, replay?: GameReplay, puzzleSeed?: number, storyRun?: StoryRun): void {
     screen.inert = screen.hidden = true;
     host.inert = false;
     host.focus({ preventScroll: true });
@@ -58,7 +60,7 @@ export function installSettings(game: Game): void {
     game.scene.stop('GameScene');
     game.scene.stop('FallingScene');
     game.scene.start(mode === 'classic' ? 'GameScene' : 'FallingScene', {
-      levelIndex, skipBriefing: true, playback: replay ? { replay } : undefined, puzzleSeed
+      levelIndex, skipBriefing: !storyRun, playback: replay ? { replay } : undefined, puzzleSeed, storyRun
     });
   }
 
@@ -281,6 +283,13 @@ export function installSettings(game: Game): void {
     const description = document.createElement('small');
     description.textContent = getStoryConfig(mode)?.messages[language].description ?? '';
     button.append(description);
+    const { stars } = getStoryRunProgress(mode);
+    if (stars) {
+      const rating = document.createElement('span');
+      rating.className = 'level-stars';
+      rating.textContent = '★'.repeat(Number(!!(stars & 1)) + Number(!!(stars & 2)) + Number(!!(stars & 4)));
+      button.append(rating);
+    }
   }
 
   function addCampaign(mode: StoryMode): void {
@@ -293,6 +302,20 @@ export function installSettings(game: Game): void {
     showScreen(storyTitle(mode, getPreferences().language), storyMenu, config.backgroundColor);
     const count = config.levels.length;
     const completed = getStoryCheckpoint(mode);
+    if (config.levels.every((_, index) => isStoryLevelCompleted(mode, index))) {
+      addButton(t('Play the whole story'), () => {
+        const { run } = getStoryRunProgress(mode);
+        const play = (attempt: StoryRun) => showGame(mode, attempt.level, undefined, undefined, attempt);
+        if (!run || run.level >= count) {
+          play(startStoryRun(mode));
+          return;
+        }
+        showStoryResult(t('Play the whole story'), t('Continue story'), () => play(run), {
+          secondary: { label: t('Restart story'), action: () => play(startStoryRun(mode)) },
+          closeLabel: t('Back')
+        });
+      });
+    }
     const map = document.createElement('div');
     map.className = 'story-map';
     panel.append(map);
@@ -479,7 +502,8 @@ export function installSettings(game: Game): void {
   function renderGameMenu(): HTMLButtonElement {
     gameMenu.innerHTML = `
       <h1 id="game-menu-title">${t('Game menu')}</h1>
-      <p>${t('Leaving the game ends the current round.')}</p>
+      <p>${t((game.scene.getScene('FallingScene') as FallingScene).playingWholeStory && suspended === 'FallingScene'
+        ? 'You can continue from the start of the current level.' : 'Leaving the game ends the current round.')}</p>
       <div class="settings-actions game-menu-actions"></div>`;
     const actions = gameMenu.querySelector<HTMLDivElement>('.game-menu-actions')!;
     const mode: unknown = game.registry.get('gameMode');
@@ -490,7 +514,8 @@ export function installSettings(game: Game): void {
       const rules = suspended === 'FallingScene' ? (game.scene.getScene(suspended) as FallingScene).roundRules : undefined;
       showGameHelp(mode, rules);
     }, actions, '');
-    addButton(t('Restart level'), () => {
+    addButton(t(suspended === 'FallingScene' && (game.scene.getScene(suspended) as FallingScene).playingWholeStory
+      ? 'Restart story' : 'Restart level'), () => {
       if (!suspended) return;
       const scene = game.scene.getScene(suspended);
       suspended = undefined;

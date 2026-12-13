@@ -56,6 +56,7 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
       : rules.stage?.createRule ? 'Tap groups of 2+' :
         'Tap a group of two or more matching tiles that touch along an edge. After a clear, the remaining columns move toward the center.'));
     addRule(t('Use the arrow keys or WASD to move and Enter or Space to clear a group.'));
+    if (rules.wholeStory && rules.hasLives) addRule(t('Each level adds one life to the shared supply.'));
     if (isStaticBoard(rules.level)) {
       addRule(t('Tiles fall down after a clear. No new tiles enter the board.'));
     } else if (!refill) {
@@ -64,7 +65,7 @@ export function showGameHelp(mode: unknown, rules?: FallingScene['roundRules']):
       if (!rules.stage?.createRule) addRule(t(rules.hasLives
         ? 'When a new row cannot fit, you spend a life to make room at the top. If you are out of lives, the round ends.'
         : 'The round ends when a new row cannot fit.'));
-      if (rules.hasLives) addRule(t('Every {rows} new rows restore one life.').replace('{rows}', String(rowsPerLife)));
+      if (rules.hasLives && !rules.wholeStory) addRule(t('Every {rows} new rows restore one life.').replace('{rows}', String(rowsPerLife)));
     } else if (rules.level.delivery && 'firstRow' in rules.level.delivery) {
       addRule(t('When the timer runs out, the next refill brings an item from above.'));
     }
