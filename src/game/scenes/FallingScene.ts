@@ -2127,8 +2127,22 @@ export class FallingScene extends Scene {
         this.pendingTile = null;
         this.drawPendingOutline();
       }
-      await this.animate(tiles.map(tile => tile.sprite), { alpha: 0, displayWidth: 0, displayHeight: 0 }, 180);
-      tiles.forEach(tile => tile.sprite.destroy());
+      const leftHalves = tiles.map(tile => tile.sprite);
+      const rightHalves = leftHalves.map(sprite => {
+        const { x, y, width, height, displayWidth, displayHeight } = sprite;
+        const middle = Math.floor(width / 2);
+        sprite.setCrop(0, 0, middle, height);
+        const right = this.add.image(x, y, sprite.texture.key, sprite.frame.name)
+          .setDisplaySize(displayWidth, displayHeight)
+          .setCrop(middle, 0, width - middle, height);
+        this.boardContainer.add(right);
+        return right;
+      });
+      await Promise.all([
+        this.animate(leftHalves, { x: '-=10', angle: -16 }, 180),
+        this.animate(rightHalves, { x: '+=10', angle: 16 }, 180)
+      ]);
+      [...leftHalves, ...rightHalves].forEach(half => half.destroy());
       for (const { row, col } of cleared) this.board[row][col] = null;
     }
     const result = releaseHeldTile(this.state, reveal, cleared);

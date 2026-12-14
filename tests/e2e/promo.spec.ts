@@ -451,10 +451,26 @@ test('an escape lets players replace a queued move on the settled board', { tag:
     if (hasTouch) await page.touchscreen.tap(x, y);
     else await page.mouse.click(x, y);
   };
-  await page.evaluate(`void (${scene}.escapeBonus = ${scene}.board[0][3])`);
+  await page.evaluate(`
+    const stage = ${scene};
+    stage.escapeBonus = stage.board[0][3];
+    stage.escapeHalves = [];
+    const animate = stage.animate.bind(stage);
+    stage.animate = (targets, values, duration) => {
+      for (const sprite of targets.filter(sprite => sprite.isCropped)) {
+        const { x, width } = sprite._crop;
+        stage.escapeHalves.push({ sprite, x: x / sprite.width, width: width / sprite.width, angle: values.angle });
+      }
+      return animate(targets, values, duration);
+    };
+  `);
   await tapTile(1, 1);
   await page.waitForFunction(`${scene}.settlingPreview?.grid[3][1] === 1 && ${scene}.state.rowsAdded === 0`);
   expect(await page.evaluate(`${scene}.escapeBonus.sprite.active`)).toBe(false);
+  expect(await page.evaluate(`${scene}.escapeHalves.map(({ sprite, x, width, angle }) =>
+    [sprite.active, x, width, Math.sign(angle)])`)).toEqual([
+    [false, 0, 0.5, -1], [false, 0.5, 0.5, 1]
+  ]);
   await tapTile(3, 2);
   expect(await page.evaluate(`${scene}.pendingTile?.col`)).toBe(2);
 
