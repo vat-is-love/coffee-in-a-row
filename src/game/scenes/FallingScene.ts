@@ -35,6 +35,7 @@ const previewHoldMs = 150;
 const columnTargetImageSize = 52;
 const maxLifeCharge = storyLives * rowsPerLife;
 const goalPopupTile = -5;
+const opponentCueTile = -4;
 const powerUps = new Map((Object.keys(BUFF_TILES) as (keyof typeof BUFF_TILES)[])
   .map(name => [BUFF_TILES[name], name] as const));
 
@@ -544,7 +545,9 @@ export class FallingScene extends Scene {
       }
     }
     this.opponentCueSprites = this.opponentCuePosition ? this.makeOpponentCue(this.opponentCuePosition, 0) : [];
-    this.opponentCueSprites.forEach(sprite => sprite.setAlpha(0.7));
+    if (!this.storyStage?.iconImages?.[opponentCueTile]) {
+      this.opponentCueSprites.forEach(sprite => sprite.setAlpha(0.7));
+    }
     this.createBoardFooter();
     const firstRow = this.rule?.opponentMove
       ? this.state.grid.findIndex((cells, row) => cells.some((_, col) => findRemoval(this.state.grid, { row, col }).length))
@@ -685,7 +688,7 @@ export class FallingScene extends Scene {
     add(stage?.footerIcon, -2);
     add(stage?.tool?.icon, -3);
     if (stage?.goal?.kind === 'uncover') add(stage.goal.icon ?? { color: '#e4cfad', glyph: stage.goal.glyph }, goalPopupTile);
-    add(stage?.opponentCue, -4);
+    add(stage?.opponentCue, opponentCueTile);
     add(stage?.deliveryIcon, STORY_ITEM);
     if (stage?.goal?.kind === 'colors') add(stage.goal.reward, -1);
     if (stage?.goal?.kind === 'recruits') add(stage.goal.icon, RECRUIT_TILE);
@@ -1420,18 +1423,27 @@ export class FallingScene extends Scene {
   private makeOpponentCue({ row, col }: Position, offset: number): GameObjects.Image[] {
     const x = col * 64 + 32;
     const y = row * 64 + 32;
-    const upper = this.add.image(x, y - offset, this.tileTexture(-4));
-    const lower = this.add.image(x, y + offset, this.tileTexture(-4)).setFlipY(true);
+    const texture = this.tileTexture(opponentCueTile);
+    if (this.storyStage?.iconImages?.[opponentCueTile]) {
+      const crown = this.add.image(x, y - 27 - offset, texture).setDisplaySize(52, 52);
+      this.boardContainer.add(crown);
+      return [crown];
+    }
+    const upper = this.add.image(x, y - offset, texture);
+    const lower = this.add.image(x, y + offset, texture).setFlipY(true);
     this.boardContainer.add([upper, lower]);
     return [upper, lower];
   }
 
   private async playOpponentCue(pos: Position): Promise<void> {
-    if (!this.storyStage?.opponentCue) return;
+    if (!this.storyIcons.has(opponentCueTile)) return;
     this.opponentCuePosition = pos;
-    this.opponentCueSprites = this.makeOpponentCue(pos, this.reducedMotion ? 0 : 34);
-    if (!this.reducedMotion) await this.animate(this.opponentCueSprites, { y: pos.row * 64 + 32 }, 260);
-    this.opponentCueSprites.forEach(sprite => sprite.setAlpha(0.7));
+    const offset = this.reducedMotion ? 0 : 34;
+    this.opponentCueSprites = this.makeOpponentCue(pos, offset);
+    if (offset) await this.animate(this.opponentCueSprites, { y: this.opponentCueSprites[0].y + offset }, 260);
+    if (!this.storyStage?.iconImages?.[opponentCueTile]) {
+      this.opponentCueSprites.forEach(sprite => sprite.setAlpha(0.7));
+    }
   }
 
   private async applyRuleEffects(effects: RuleEffects | void): Promise<void> {
