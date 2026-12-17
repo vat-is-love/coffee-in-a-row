@@ -2128,10 +2128,11 @@ export class FallingScene extends Scene {
       await this.animate([revealed], { y: -108, displayWidth: 44, displayHeight: 44 }, travelMs);
     } else {
       await this.wait(pauseMs);
-      revealed.destroy();
+      if (!reveal.splitOnReveal) revealed.destroy();
     }
     const cleared = clearTiles ? this.state.grid.flatMap((cells, row) => cells.flatMap((tile, col) =>
       clearTiles.includes(tile) ? [{ row, col }] : [])) : [];
+    if (reveal.splitOnReveal) cleared.push({ row, col });
     if (cleared.length) {
       const tiles = cleared.map(({ row, col }) => this.board[row][col]!);
       tiles.forEach(tile => this.removingTiles.add(tile));

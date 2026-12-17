@@ -403,7 +403,7 @@ test('a packaged story tool can be disabled in the no-lives setting', { tag: '@s
   expect(await page.evaluate(`[${scene}.toolCharges, ${scene}.toolArmed, !!${scene}.toolIcon]`)).toEqual([0, false, false]);
 });
 
-test('an escape lets players replace a queued move on the settled board', { tag: '@story' }, async ({ page, hasTouch }) => {
+async function startRevealTurn(page: import('@playwright/test').Page) {
   await page.addInitScript(() => {
     localStorage.setItem('coffee-preferences', JSON.stringify({
       language: 'en', campaignPromoCode: 'b0783d914560ee2a1b64b1dab15f375b', restrictedStoryCheckpoint: 4
@@ -421,6 +421,42 @@ test('an escape lets players replace a queued move on the settled board', { tag:
     stage.state.nextRow = [2, 1, 0, 2];
     stage.state.seed = 846;
     stage.selected = { row: 1, col: 1 };
+  `);
+  return scene;
+}
+
+test('a final reveal splits both halves before victory', { tag: '@story' }, async ({ page }) => {
+  const scene = await startRevealTurn(page);
+  expect(await page.evaluate(`
+    (async () => {
+      const stage = ${scene};
+      const events = [];
+      stage.rule = {
+        progress: 0,
+        planClear: () => ({ removed: [{ row: 1, col: 1 }, { row: 2, col: 1 }], held: { row: 1, col: 1, tile: 10 } }),
+        afterClear() {
+          stage.rule.complete = true;
+          return { reveal: { row: 1, col: 1, rows: 0, splitOnReveal: true, pauseMs: 1, travelMs: 0 } };
+        }
+      };
+      stage.renderBoard();
+      const animate = stage.animate.bind(stage);
+      stage.animate = async (targets, values, duration) => {
+        const cropped = targets[0]?.isCropped;
+        await animate(targets, values, duration);
+        if (cropped) events.push(values.angle);
+      };
+      stage.showStoryVictory = () => events.push('victory');
+      await stage.clearTurn({ row: 1, col: 1 }, false);
+      return events;
+    })()
+  `)).toEqual([-16, 16, 'victory']);
+});
+
+test('an escape lets players replace a queued move on the settled board', { tag: '@story' }, async ({ page, hasTouch }) => {
+  const scene = await startRevealTurn(page);
+  await page.evaluate(`
+    const stage = ${scene};
     stage.rule = {
       progress: 0,
       planClear: () => ({ removed: [{ row: 1, col: 1 }, { row: 2, col: 1 }], held: { row: 1, col: 1, tile: 10 } }),

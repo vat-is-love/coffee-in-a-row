@@ -11,7 +11,7 @@ export type RuleEffects = {
   moves?: TileMotion[];
   exits?: Position[];
   escapes?: (Position & { replacement: number })[];
-  reveal?: Position & { rows: number; clearTiles?: readonly number[]; nextRowDelayMs?: number; pauseMs: number; travelMs: number; rainbow?: boolean };
+  reveal?: Position & { rows: number; splitOnReveal?: boolean; clearTiles?: readonly number[]; nextRowDelayMs?: number; pauseMs: number; travelMs: number; rainbow?: boolean };
 };
 
 export type HudMarkers = {
